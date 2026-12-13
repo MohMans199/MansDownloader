@@ -100,6 +100,21 @@ class SettingsActivity : AppCompatActivity() {
         }
         root.addView(sponsor)
 
+        val wifiOnly = Switch(this).apply {
+            text = "تحميل على واي فاي بس (مش بيستخدم بيانات الموبايل)"
+            isChecked = AppSettings.wifiOnly
+            setTextColor(Color.WHITE)
+            setPadding(0, 24, 0, 0)
+        }
+        root.addView(wifiOnly)
+
+        val embedThumb = Switch(this).apply {
+            text = "ضمّن غلاف الفيديو في ملفات الصوت (mp3)"
+            isChecked = AppSettings.embedThumbnail
+            setTextColor(Color.WHITE)
+        }
+        root.addView(embedThumb)
+
         val subs = Switch(this).apply {
             text = "تنزيل الترجمة العربية/الإنجليزية"
             isChecked = AppSettings.downloadSubs
@@ -136,6 +151,8 @@ class SettingsActivity : AppCompatActivity() {
             AppSettings.downloadSubs = subs.isChecked
             AppSettings.updateSource = updateSrc.text.toString().trim()
             AppSettings.cookiesText = cookiesBox.text.toString()
+            AppSettings.wifiOnly = wifiOnly.isChecked
+            AppSettings.embedThumbnail = embedThumb.isChecked
             Toast.makeText(this, "اتحفظت الإعدادات", Toast.LENGTH_SHORT).show()
             finish()
         })

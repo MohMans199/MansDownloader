@@ -12,12 +12,27 @@ import java.io.File
 object MediaSaver {
 
     /** يحفظ الملف في مجلد الحفظ اللي اختاره المستخدم جوه Downloads، ويرجع Uri أو null. */
-    fun save(context: Context, source: File, audioOnly: Boolean): Uri? {
-        val mime = guessMime(source.name, audioOnly)
+    /** ينضّف الاسم من الرموز اللي بتكسر المسارات على أندرويد. */
+    fun sanitize(raw: String): String {
+        val cleaned = raw
+            .replace(Regex("[\\\\/:*?\"<>|·\n\r\t]"), "_")
+            .replace(Regex("[\u0000-\u001F]"), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(60)
+            .trim()
+            .trimEnd('.', ' ')
+        return cleaned.ifEmpty { "video" }
+    }
+
+    fun save(context: Context, source: File, audioOnly: Boolean, baseName: String = ""): Uri? {
+        val ext = source.name.substringAfterLast('.', if (audioOnly) "m4a" else "mp4")
+        val fileName = sanitize(baseName.ifBlank { source.nameWithoutExtension }) + "." + ext
+        val mime = guessMime(fileName, audioOnly)
         val folder = AppSettings.saveFolder
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, source.name)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
                 put(MediaStore.MediaColumns.MIME_TYPE, mime)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$folder")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
@@ -42,7 +57,7 @@ object MediaSaver {
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), folder
             )
             if (!dir.exists()) dir.mkdirs()
-            val dest = File(dir, source.name)
+            val dest = File(dir, fileName)
             return try {
                 source.copyTo(dest, overwrite = true)
                 source.delete()

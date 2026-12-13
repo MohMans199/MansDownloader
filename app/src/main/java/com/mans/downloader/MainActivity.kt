@@ -41,6 +41,12 @@ class MainActivity : AppCompatActivity() {
     private var isAudioMode = false
     private var previewStreamUrl: String? = null
     private var picker: FormatPicker? = null
+    private lateinit var previewCard: View
+    private var optTrimStart = ""
+    private var optTrimEnd = ""
+    private var optSubs = false
+    private var optSponsor = false
+    private var optEmbedThumb = true
     private lateinit var qualitySpinner: Spinner
     private lateinit var formatSpinner: Spinner
 
@@ -78,6 +84,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var downloadsRecycler: RecyclerView
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        AppSettings.init(applicationContext)
+        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+            if (AppSettings.darkMode) androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+            else androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+        )
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
@@ -90,6 +101,17 @@ class MainActivity : AppCompatActivity() {
         val engineStatusText = findViewById<TextView>(R.id.engineStatusText)
         val btnSettings = findViewById<MaterialButton>(R.id.btnSettings)
         btnSettings.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
+        val btnTheme = findViewById<MaterialButton>(R.id.btnTheme)
+        btnTheme.text = if (AppSettings.darkMode) "🌙" else "☀️"
+        btnTheme.setOnClickListener {
+            val next = !AppSettings.darkMode
+            AppSettings.darkMode = next
+            androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+                if (next) androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+                else androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+            )
+            recreate()
+        }
         scope.launch {
             delay(2500)
             UpdateFlow.check(this@MainActivity, manual = false)
@@ -100,7 +122,7 @@ class MainActivity : AppCompatActivity() {
         val btnPreview = findViewById<MaterialButton>(R.id.btnPreview)
         val btnClear = findViewById<MaterialButton>(R.id.btnClear)
 
-        val previewCard = findViewById<View>(R.id.previewCard)
+        previewCard = findViewById(R.id.previewCard)
         val previewThumb = findViewById<ImageView>(R.id.previewThumb)
         val previewTitle = findViewById<TextView>(R.id.previewTitle)
         val previewMeta = findViewById<TextView>(R.id.previewMeta)
@@ -269,37 +291,189 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // بدء تحميل جديد (يدعم تعدد التحميلات في نفس الوقت)
-        btnStartDownload.setOnClickListener {
-            val cleanUrl = extractUrl(urlInput.text.toString())
-            if (cleanUrl.isEmpty() || !cleanUrl.startsWith("http")) {
-                Toast.makeText(this, "حط رابط فيديو صحيح الأول", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
+        // بدء تحميل جديد — بيقبل أكتر من رابط (كل واحد في سطر)
+        btnStartDownload.setOnClickListener { startDownloadsFromInput() }
+        findViewById<MaterialButton>(R.id.btnAdvanced).setOnClickListener { showAdvancedOptions() }
+    }
 
-            val q = qualitySpinner.selectedItem as? FormatPicker.Quality
-            val ext = (formatSpinner.selectedItem as? String)
-                ?: if (isAudioMode) "m4a" else "mp4"
-            val choice = picker?.resolve(if (isAudioMode) 1 else 0, q?.key ?: FormatPicker.AUTO, ext)
-                ?: FormatPicker.Choice(
-                    if (isAudioMode) "bestaudio/best" else "bv*+ba/b",
-                    ext, isAudioMode, "أفضل جودة"
-                )
+    private fun urlsFromInput(): List<String> {
+        val raw = urlInput.text.toString()
+        val found = LinkedHashSet<String>()
+        Regex("https?://[^\\s\"'<>]+").findAll(raw).forEach {
+            found.add(it.value.trim().trimEnd(',', '،', ')'))
+        }
+        return found.toList()
+    }
+
+    private fun startDownloadsFromInput() {
+        val urls = urlsFromInput()
+        if (urls.isEmpty()) {
+            Toast.makeText(this, "حط رابط فيديو صحيح الأول", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val withList = urls.firstOrNull { PlaylistHelper.hasPlaylistParam(it) }
+        if (withList != null) {
+            askPlaylist(withList, urls)
+        } else {
+            enqueueAll(urls)
+        }
+    }
+
+    private fun askPlaylist(url: String, allUrls: List<String>) {
+        AlertDialog.Builder(this)
+            .setTitle("الرابط فيه قائمة تشغيل")
+            .setMessage("تحمّل القائمة كلها، ولا تختار فيديوهات معينة؟")
+            .setPositiveButton("القائمة كلها") { _, _ -> enqueueAll(allUrls, playlist = true) }
+            .setNeutralButton("اختار من القائمة") { _, _ -> chooseFromPlaylist(url, allUrls) }
+            .setNegativeButton("الفيديو بس") { _, _ -> enqueueAll(allUrls) }
+            .show()
+    }
+
+    private fun chooseFromPlaylist(url: String, allUrls: List<String>) {
+        Toast.makeText(this, "بجيب عناصر القائمة…", Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val entries = withContext(Dispatchers.IO) {
+                runCatching { PlaylistHelper.list(url) }.getOrDefault(emptyList())
+            }
+            if (entries.isEmpty()) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "مقدرتش أجيب عناصر القائمة — جرّب «القائمة كلها» أو الفيديو بس",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
+            val labels = entries.map { it.title.take(70) }.toTypedArray()
+            val checked = BooleanArray(entries.size) { false }
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle("اختار من القائمة (${entries.size} فيديو)")
+                .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
+                .setPositiveButton("تحميل المختار") { _, _ ->
+                    val chosen = entries.filterIndexed { i, _ -> checked[i] }.map { it.url }
+                    if (chosen.isEmpty()) {
+                        Toast.makeText(this@MainActivity, "مختارتش حاجة", Toast.LENGTH_SHORT).show()
+                    } else {
+                        enqueueAll(chosen)
+                    }
+                }
+                .setNegativeButton("إلغاء", null)
+                .show()
+        }
+    }
+
+    private fun enqueueAll(urls: List<String>, playlist: Boolean = false) {
+        val q = qualitySpinner.selectedItem as? FormatPicker.Quality
+        val ext = (formatSpinner.selectedItem as? String)
+            ?: if (isAudioMode) "m4a" else "mp4"
+        val choice = picker?.resolve(if (isAudioMode) 1 else 0, q?.key ?: FormatPicker.AUTO, ext)
+            ?: FormatPicker.Choice(
+                if (isAudioMode) "bestaudio/best" else "bv*+ba/b",
+                ext, isAudioMode, "أفضل جودة"
+            )
+        urls.forEach { link ->
             val task = DownloadTask(
-                url = cleanUrl,
-                title = cleanUrl.take(55),
+                url = link,
+                title = link.take(55),
                 isAudio = isAudioMode,
                 quality = choice.label,
                 format = choice.ext,
-                selector = choice.formatId
+                selector = choice.formatId,
+                playlist = playlist,
+                trimStart = optTrimStart,
+                trimEnd = optTrimEnd,
+                subs = optSubs,
+                sponsor = optSponsor,
+                embedThumb = optEmbedThumb
             )
             DownloadStore.add(task)
-            urlInput.text.clear()
-            previewCard.visibility = View.GONE
-            previewStreamUrl = null
-            updateQueueUI()
-            showTab(home = false)
             DownloadService.startTask(this, task.id)
+        }
+        urlInput.text.clear()
+        previewCard.visibility = View.GONE
+        previewStreamUrl = null
+        updateQueueUI()
+        showTab(home = false)
+        Toast.makeText(this, "بدأ ${urls.size} تحميل", Toast.LENGTH_SHORT).show()
+    }
+
+    /** خيارات متقدمة: قص جزء، ترجمة، تخطي الرعاية، غلاف الصوت. */
+    private fun showAdvancedOptions() {
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+        }
+        box.addView(TextView(this).apply {
+            text = "خيارات متقدمة"
+            textSize = 17f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(androidx.core.content.ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+        })
+        box.addView(TextView(this).apply {
+            text = "قص جزء من الفيديو (اتركه فاضي للتحميل كامل) — الصيغة mm:ss أو hh:mm:ss"
+            textSize = 12f
+            setTextColor(androidx.core.content.ContextCompat.getColor(this@MainActivity, R.color.text_muted))
+            setPadding(0, pad / 2, 0, 0)
+        })
+        val fromBox = EditText(this).apply {
+            hint = "من (مثال 1:20)"
+            setText(optTrimStart)
+            setTextColor(androidx.core.content.ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+        }
+        val toBox = EditText(this).apply {
+            hint = "إلى (مثال 2:45)"
+            setText(optTrimEnd)
+            setTextColor(androidx.core.content.ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+        }
+        box.addView(fromBox)
+        box.addView(toBox)
+        val subsSwitch = Switch(this).apply {
+            text = "تحميل الترجمة (عربي/إنجليزي)"
+            isChecked = optSubs
+            setTextColor(androidx.core.content.ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+        }
+        val sponsorSwitch = Switch(this).apply {
+            text = "تخطي مقاطع الرعاية (يوتيوب)"
+            isChecked = optSponsor
+            setTextColor(androidx.core.content.ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+        }
+        val thumbSwitch = Switch(this).apply {
+            text = "ضمّن غلاف الفيديو في ملفات الصوت"
+            isChecked = optEmbedThumb
+            setTextColor(androidx.core.content.ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+        }
+        box.addView(subsSwitch)
+        box.addView(sponsorSwitch)
+        box.addView(thumbSwitch)
+        val done = com.google.android.material.button.MaterialButton(this).apply {
+            text = "تم"
+            setOnClickListener { }
+        }
+        box.addView(done)
+
+        val sheet = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+        sheet.setContentView(box)
+        done.setOnClickListener {
+            optTrimStart = fromBox.text.toString().trim()
+            optTrimEnd = toBox.text.toString().trim()
+            optSubs = subsSwitch.isChecked
+            optSponsor = sponsorSwitch.isChecked
+            optEmbedThumb = thumbSwitch.isChecked
+            Diag.add("options: قص='$optTrimStart'-'$optTrimEnd' subs=$optSubs sponsor=$optSponsor thumb=$optEmbedThumb")
+            Toast.makeText(this, "الخيارات اتحفظت للتحميل الجاي", Toast.LENGTH_SHORT).show()
+            sheet.dismiss()
+        }
+        sheet.show()
+    }
+
+    override fun onBackPressed() {
+        if (pageDownloads.visibility == View.VISIBLE) {
+            showTab(home = true)
+        } else {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
         }
     }
 
@@ -385,10 +559,10 @@ class MainActivity : AppCompatActivity() {
         pageDownloads.visibility = if (home) View.GONE else View.VISIBLE
 
         tabHome.backgroundTintList = ColorStateList.valueOf(Color.parseColor(if (home) "#FF3B5C" else "#1C2230"))
-        tabHome.setTextColor(if (home) Color.WHITE else Color.parseColor("#8F9BB3"))
+        tabHome.setTextColor(if (home) Color.WHITE else androidx.core.content.ContextCompat.getColor(this, R.color.text_muted))
 
         tabDownloads.backgroundTintList = ColorStateList.valueOf(Color.parseColor(if (!home) "#FF3B5C" else "#1C2230"))
-        tabDownloads.setTextColor(if (!home) Color.WHITE else Color.parseColor("#8F9BB3"))
+        tabDownloads.setTextColor(if (!home) Color.WHITE else androidx.core.content.ContextCompat.getColor(this, R.color.text_muted))
     }
 
     private fun updateQueueUI() {
@@ -484,14 +658,14 @@ class MainActivity : AppCompatActivity() {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val view = super.getView(position, convertView, parent) as TextView
                 view.setTextColor(Color.WHITE)
-                view.setBackgroundColor(Color.parseColor("#1C2230"))
+                view.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this@MainActivity, R.color.bg_surface_2))
                 return view
             }
 
             override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val view = super.getDropDownView(position, convertView, parent) as TextView
                 view.setTextColor(Color.WHITE)
-                view.setBackgroundColor(Color.parseColor("#141821"))
+                view.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this@MainActivity, R.color.bg_surface))
                 return view
             }
         }
@@ -502,14 +676,14 @@ class MainActivity : AppCompatActivity() {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val view = super.getView(position, convertView, parent) as TextView
                 view.setTextColor(Color.WHITE)
-                view.setBackgroundColor(Color.parseColor("#1C2230"))
+                view.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this@MainActivity, R.color.bg_surface_2))
                 return view
             }
 
             override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val view = super.getDropDownView(position, convertView, parent) as TextView
                 view.setTextColor(Color.WHITE)
-                view.setBackgroundColor(Color.parseColor("#141821"))
+                view.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this@MainActivity, R.color.bg_surface))
                 return view
             }
         }

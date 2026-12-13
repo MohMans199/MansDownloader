@@ -17,6 +17,12 @@ data class DownloadTask(
     val quality: String,
     val format: String,
     val selector: String = "",
+    val playlist: Boolean = false,
+    val trimStart: String = "",
+    val trimEnd: String = "",
+    val subs: Boolean = false,
+    val sponsor: Boolean = false,
+    val embedThumb: Boolean = false,
     var progress: Int = 0,
     var status: String = "في الانتظار...",
     var state: TaskState = TaskState.QUEUED,
@@ -36,7 +42,9 @@ data class DownloadTask(
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("url", url); put("title", title)
         put("isAudio", isAudio); put("quality", quality); put("format", format)
-        put("selector", selector); put("progress", progress); put("status", status)
+        put("selector", selector); put("playlist", playlist); put("progress", progress); put("status", status)
+        put("trimStart", trimStart); put("trimEnd", trimEnd)
+        put("subs", subs); put("sponsor", sponsor); put("embedThumb", embedThumb)
         put("state", state.name); put("savedPath", savedPath); put("error", error ?: "")
         put("createdAt", createdAt)
     }
@@ -53,6 +61,12 @@ data class DownloadTask(
                 quality = o.optString("quality", "أفضل جودة"),
                 format = o.optString("format", "mp4"),
                 selector = o.optString("selector", ""),
+                playlist = o.optBoolean("playlist"),
+                trimStart = o.optString("trimStart", ""),
+                trimEnd = o.optString("trimEnd", ""),
+                subs = o.optBoolean("subs"),
+                sponsor = o.optBoolean("sponsor"),
+                embedThumb = o.optBoolean("embedThumb"),
                 progress = o.optInt("progress"),
                 status = o.optString("status", ""),
                 state = state,

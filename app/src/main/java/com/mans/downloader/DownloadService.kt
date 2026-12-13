@@ -80,6 +80,15 @@ class DownloadService : Service() {
         DownloadStore.all().filter { it.state == TaskState.QUEUED }.forEach {
             if (!queue.contains(it.id)) queue.addLast(it.id)
         }
+        runCatching {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    Diag.add("network: شبكة متاحة — بعيد المحاولة")
+                    pump()
+                }
+            })
+        }
         pump()
     }
 
@@ -108,6 +117,10 @@ class DownloadService : Service() {
 
     /** بيشغّل لحد maxParallel تحميل في نفس الوقت. */
     private fun pump() {
+        if (AppSettings.wifiOnly && !isOnWifi()) {
+            Diag.add("wifi-only: مستني شبكة واي فاي — التحميل متوقف مؤقتًا")
+            return
+        }
         val limit = AppSettings.maxParallel
         while (active.size < limit) {
             val nextId = queue.removeFirstOrNull() ?: break
@@ -135,8 +148,9 @@ class DownloadService : Service() {
             Engine.ensure(this)
             val finalUrl = UrlResolver.resolve(task.url)
             if (finalUrl != task.url) Diag.add("start: اللينك اتحوّل من ${task.url} إلى $finalUrl")
-            val req = Engine.request(this, finalUrl)
-            req.addOption("-o", File(dir, "%(title).80s.%(ext)s").absolutePath)
+            val req = Engine.request(this, finalUrl, task.playlist)
+            // اسم ثابت للملف المؤقت عشان الرموز اللي في عنوان الفيديو متكسرش مسار FFmpeg
+            req.addOption("-o", File(dir, "media.%(ext)s").absolutePath)
             req.addOption("--continue")
             req.addOption("--newline")
             req.addOption("--no-mtime")
@@ -153,17 +167,45 @@ class DownloadService : Service() {
             }
             val limit = AppSettings.speedLimit
             if (limit.isNotEmpty()) req.addOption("--limit-rate", limit)
-            if (AppSettings.skipSponsor) req.addOption("--sponsorblock-remove", "sponsor,selfpromo,interaction")
-            if (AppSettings.downloadSubs) {
+            if (task.sponsor || AppSettings.skipSponsor) {
+                req.addOption("--sponsorblock-remove", "sponsor,selfpromo,interaction")
+            }
+            if (task.subs || AppSettings.downloadSubs) {
                 req.addOption("--write-subs")
                 req.addOption("--write-auto-subs")
                 req.addOption("--sub-langs", "ar.*,en.*")
                 if (Engine.ffmpegReady) req.addOption("--convert-subs", "srt")
             }
+            if (task.title.isBlank() || task.title.startsWith("http")) {
+                runCatching { YoutubeDL.getInstance().getInfo(finalUrl).title }
+                    .getOrNull()?.takeIf { it.isNotBlank() }?.let {
+                        task.title = it
+                        DownloadStore.update(task)
+                        TaskBus.notifyChanged()
+                    }
+            }
             if (task.selector.isNotEmpty()) req.addOption("-f", task.selector)
+            val trimStart = task.trimStart.trim()
+            val trimEnd = task.trimEnd.trim()
+            if (trimStart.isNotEmpty() || trimEnd.isNotEmpty()) {
+                val sSec = parseTime(trimStart)
+                val eSec = parseTime(trimEnd)
+                if (sSec != null || eSec != null) {
+                    val from = formatTime(sSec ?: 0L)
+                    val to = if (eSec != null) formatTime(eSec) else "inf"
+                    req.addOption("--download-sections", "*$from-$to")
+                    req.addOption("--force-keyframes-at-cuts")
+                    Diag.add("trim: من $from إلى $to")
+                }
+            }
             if (task.isAudio) {
                 req.addOption("-x")
                 req.addOption("--audio-format", task.format)
+                if (Engine.ffmpegReady && (task.embedThumb || AppSettings.embedThumbnail)) {
+                    req.addOption("--embed-thumbnail")
+                    req.addOption("--add-metadata")
+                    Diag.add("audio: هضمّن غلاف الفيديو والبيانات")
+                }
             } else {
                 req.addOption("--merge-output-format", task.format)
             }
@@ -174,10 +216,6 @@ class DownloadService : Service() {
             YoutubeDL.getInstance().execute(req, task.id) { progress, eta, line ->
                 if (line.isNotBlank()) Diag.add(line)
                 ProgressLineParser.applyToTask(task, progress, eta, line)
-                if (line.contains("Destination:")) {
-                    val name = line.substringAfter("Destination:").trim().substringAfterLast('/')
-                    if (name.isNotBlank()) task.title = name.substringBeforeLast('.')
-                }
                 if (progress >= 0f) task.status = buildStatusText(task)
                 val now = System.currentTimeMillis()
                 if (now - lastNotifUpdate > 700) {
@@ -194,19 +232,26 @@ class DownloadService : Service() {
             val files = dir.listFiles()?.filter {
                 it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") && !it.name.endsWith(".temp")
             } ?: emptyList()
-            val finalFile = files.maxByOrNull { it.length() }
-            if (finalFile != null) {
-                val uri = MediaSaver.save(this, finalFile, task.isAudio)
-                if (uri == null) {
+            if (files.isNotEmpty()) {
+                var saved = 0
+                var lastUri: android.net.Uri? = null
+                for (f in files.sortedBy { it.name }) {
+                    val base = if (task.playlist) f.nameWithoutExtension else task.title
+                    val uri = MediaSaver.save(this, f, task.isAudio, base)
+                    if (uri != null) { saved++; lastUri = uri }
+                }
+                if (saved == 0) {
                     task.state = TaskState.ERROR
-                    task.error = "الملف اتحمّل بس مقدرناش نحفظه في المجلد."
+                    task.error = "الملفات اتحمّلت بس مقدرناش نحفظها في المجلد."
                     task.status = task.error!!
                 } else {
-                    task.savedPath = uri.toString()
+                    task.savedPath = lastUri?.toString() ?: ""
                     task.progress = 100
                     task.state = TaskState.COMPLETED
                     task.error = null
-                    task.status = "تم التحميل ✓ (Downloads/${AppSettings.saveFolder})"
+                    task.status = if (task.playlist && saved > 1)
+                        "تم تحميل $saved ملف ✓ (Downloads/${AppSettings.saveFolder})"
+                    else "تم التحميل ✓ (Downloads/${AppSettings.saveFolder})"
                     dir.deleteRecursively()
                 }
             } else {
@@ -226,11 +271,44 @@ class DownloadService : Service() {
                 task.status = task.error!!
             }
         } finally {
-            DownloadStore.update(task)
+            // لو المستخدم ألغى المهمة، مش بنرجّعها للقائمة
+            if (DownloadStore.get(task.id) != null) {
+                DownloadStore.update(task)
+                updateNotification(task)
+            }
             TaskBus.notifyChanged()
-            updateNotification(task)
             active.remove(task.id)
             pump()
+        }
+    }
+
+    /** "1:20" أو "80" أو "01:02:03" → ثواني. */
+    private fun parseTime(raw: String): Long? {
+        if (raw.isBlank()) return null
+        val parts = raw.split(":").map { it.trim().toLongOrNull() ?: return null }
+        return when (parts.size) {
+            1 -> parts[0]
+            2 -> parts[0] * 60 + parts[1]
+            3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+            else -> null
+        }
+    }
+
+    private fun formatTime(sec: Long): String =
+        if (sec >= 3600) String.format("%d:%02d:%02d", sec / 3600, (sec % 3600) / 60, sec % 60)
+        else String.format("%d:%02d", sec / 60, sec % 60)
+
+    private fun isOnWifi(): Boolean {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            val n = cm.activeNetwork
+            if (n == null) false else {
+                val caps = cm.getNetworkCapabilities(n)
+                caps != null && (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+                    caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET))
+            }
+        } catch (_: Throwable) {
+            true
         }
     }
 
@@ -305,20 +383,15 @@ class DownloadService : Service() {
     }
 
     private fun cancel(id: String) {
-        val t = DownloadStore.get(id) ?: return
+        val t = DownloadStore.get(id)
         queue.remove(id)
-        if (active.contains(id)) {
-            t.state = TaskState.ERROR
-            t.error = "اتلغى"
-            t.status = "اتلغى"
-            DownloadStore.update(t)
-            runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
-        } else {
-            runCatching { File(t.dirPath).deleteRecursively() }
-            DownloadStore.remove(id)
-        }
+        // الإلغاء فوري: المهمة تتشال من القائمة على طول، والعملية تتقفل، والمؤقتات تتنضف
+        runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
+        DownloadStore.remove(id)
+        if (t != null) runCatching { File(t.dirPath).deleteRecursively() }
+        Diag.add("cancel: $id اتلغت واتشالت من القائمة")
         TaskBus.notifyChanged()
-        updateNotification(t)
+        if (active.isEmpty() && DownloadStore.activeCount() == 0) stopForegroundCompat()
     }
 
     private fun createChannel() {

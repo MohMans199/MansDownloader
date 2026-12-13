@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#0B0D12"
+    android:background="@color/bg_main"
     android:layoutDirection="rtl">
 
     <!-- الشريط العلوي -->
@@ -15,7 +15,7 @@
         android:gravity="center_vertical"
         android:paddingHorizontal="18dp"
         android:paddingVertical="14dp"
-        android:background="#141821">
+        android:background="@color/bg_surface">
 
         <LinearLayout
             android:layout_width="0dp"
@@ -27,7 +27,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Mans Downloader"
-                android:textColor="#FFFFFF"
+                android:textColor="@color/text_primary"
                 android:textSize="19sp"
                 android:textStyle="bold"
                 android:maxLines="1"
@@ -64,6 +64,18 @@
             app:cornerRadius="10dp"
             android:insetTop="0dp"
             android:insetBottom="0dp" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnTheme"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="42dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:text="🌙"
+            android:textSize="14sp"
+            app:strokeColor="@color/border_color"
+            app:cornerRadius="10dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp" />
 
     </LinearLayout>
 
@@ -90,9 +102,9 @@
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:cardBackgroundColor="#141821"
+                    app:cardBackgroundColor="@color/bg_surface"
                     app:cardCornerRadius="16dp"
-                    app:strokeColor="#252C3D"
+                    app:strokeColor="@color/border_color"
                     app:strokeWidth="1dp"
                     android:layout_marginBottom="12dp">
 
@@ -114,7 +126,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:text="رابط الفيديو"
-                                android:textColor="#F3F5F9"
+                                android:textColor="@color/text_primary"
                                 android:textSize="14sp"
                                 android:textStyle="bold" />
 
@@ -124,7 +136,7 @@
                                 android:layout_height="wrap_content"
                                 android:paddingHorizontal="10dp"
                                 android:paddingVertical="3dp"
-                                android:textColor="#FFFFFF"
+                                android:textColor="@color/text_primary"
                                 android:textSize="11sp"
                                 android:textStyle="bold"
                                 android:visibility="gone" />
@@ -133,15 +145,17 @@
                         <EditText
                             android:id="@+id/urlInput"
                             android:layout_width="match_parent"
-                            android:layout_height="46dp"
-                            android:background="#1C2230"
-                            android:hint="حط رابط يوتيوب، تيك توك، إنستجرام، فيسبوك، X..."
-                            android:textColor="#FFFFFF"
-                            android:textColorHint="#7F8C9A"
+                            android:layout_height="wrap_content"
+                            android:minHeight="46dp"
+                            android:maxLines="5"
+                            android:gravity="top|start"
+                            android:background="@color/bg_surface_2"
+                            android:hint="حط رابط أو أكتر (كل رابط في سطر) — يوتيوب، تيك توك، إنستجرام، فيسبوك، X..."
+                            android:textColor="@color/text_primary"
+                            android:textColorHint="@color/text_muted"
                             android:textSize="13sp"
-                            android:paddingHorizontal="12dp"
-                            android:inputType="textUri"
-                            android:singleLine="true" />
+                            android:padding="12dp"
+                            android:inputType="textUri|textMultiLine" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -155,7 +169,7 @@
                                 android:layout_height="38dp"
                                 android:layout_weight="1"
                                 android:text="📋 لصق"
-                                android:textColor="#FFFFFF"
+                                android:textColor="@color/text_primary"
                                 android:textSize="12sp"
                                 app:backgroundTint="#253047"
                                 app:cornerRadius="10dp"
@@ -169,7 +183,7 @@
                                 android:layout_height="38dp"
                                 android:layout_weight="1"
                                 android:text="🔍 معاينة"
-                                android:textColor="#FFFFFF"
+                                android:textColor="@color/text_primary"
                                 android:textSize="12sp"
                                 app:backgroundTint="#1F618D"
                                 app:cornerRadius="10dp"
@@ -182,7 +196,7 @@
                                 android:layout_width="68dp"
                                 android:layout_height="38dp"
                                 android:text="مسح"
-                                android:textColor="#B0B8C8"
+                                android:textColor="@color/text_muted"
                                 android:textSize="12sp"
                                 app:backgroundTint="#1E2433"
                                 app:cornerRadius="10dp"
@@ -197,7 +211,7 @@
                     android:id="@+id/previewCard"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:cardBackgroundColor="#141821"
+                    app:cardBackgroundColor="@color/bg_surface"
                     app:cardCornerRadius="16dp"
                     app:strokeColor="#2E4053"
                     app:strokeWidth="1dp"
@@ -221,7 +235,7 @@
                                 android:layout_width="110dp"
                                 android:layout_height="68dp"
                                 android:scaleType="centerCrop"
-                                android:background="#1C2230"
+                                android:background="@color/bg_surface_2"
                                 android:layout_marginEnd="12dp" />
 
                             <LinearLayout
@@ -234,7 +248,7 @@
                                     android:id="@+id/previewTitle"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:textColor="#FFFFFF"
+                                    android:textColor="@color/text_primary"
                                     android:textSize="13sp"
                                     android:textStyle="bold"
                                     android:maxLines="2"
@@ -244,7 +258,7 @@
                                     android:id="@+id/previewMeta"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:textColor="#8F9BB3"
+                                    android:textColor="@color/text_muted"
                                     android:textSize="11.5sp"
                                     android:layout_marginTop="4dp" />
                             </LinearLayout>
@@ -255,7 +269,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="38dp"
                             android:text="▶ تشغيل المعاينة الآن"
-                            android:textColor="#FFFFFF"
+                            android:textColor="@color/text_primary"
                             android:textSize="12.5sp"
                             android:textStyle="bold"
                             app:backgroundTint="#2ECC71"
@@ -271,9 +285,9 @@
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:cardBackgroundColor="#141821"
+                    app:cardBackgroundColor="@color/bg_surface"
                     app:cardCornerRadius="16dp"
-                    app:strokeColor="#252C3D"
+                    app:strokeColor="@color/border_color"
                     app:strokeWidth="1dp"
                     android:layout_marginBottom="14dp">
 
@@ -295,7 +309,7 @@
                                 android:layout_height="42dp"
                                 android:layout_weight="1"
                                 android:text="🎬 فيديو"
-                                android:textColor="#FFFFFF"
+                                android:textColor="@color/text_primary"
                                 android:textStyle="bold"
                                 app:backgroundTint="#FF3B5C"
                                 app:cornerRadius="10dp"
@@ -311,7 +325,7 @@
                                 android:text="🎵 صوت (MP3)"
                                 android:textColor="#9AA5B8"
                                 android:textStyle="bold"
-                                app:backgroundTint="#1C2230"
+                                app:backgroundTint="@color/bg_surface_2"
                                 app:cornerRadius="10dp"
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
@@ -322,7 +336,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="الجودة:"
-                            android:textColor="#8F9BB3"
+                            android:textColor="@color/text_muted"
                             android:textSize="12sp"
                             android:textStyle="bold"
                             android:layout_marginBottom="5dp" />
@@ -331,14 +345,14 @@
                             android:id="@+id/qualitySpinner"
                             android:layout_width="match_parent"
                             android:layout_height="44dp"
-                            android:background="#1C2230"
+                            android:background="@color/bg_surface_2"
                             android:layout_marginBottom="10dp" />
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="الصيغة:"
-                            android:textColor="#8F9BB3"
+                            android:textColor="@color/text_muted"
                             android:textSize="12sp"
                             android:textStyle="bold"
                             android:layout_marginBottom="5dp" />
@@ -347,16 +361,27 @@
                             android:id="@+id/formatSpinner"
                             android:layout_width="match_parent"
                             android:layout_height="44dp"
-                            android:background="#1C2230" />
+                            android:background="@color/bg_surface_2" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
                 <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAdvanced"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:text="⚙ خيارات متقدمة (قص / ترجمة / رعاية)"
+            android:textColor="@color/text_muted"
+            android:textSize="11.5sp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp" />
+
+        <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnStartDownload"
                     android:layout_width="match_parent"
                     android:layout_height="52dp"
                     android:text="⬇️ ابدأ التحميل الآن"
-                    android:textColor="#FFFFFF"
+                    android:textColor="@color/text_primary"
                     android:textSize="15.5sp"
                     android:textStyle="bold"
                     app:backgroundTint="#FF3B5C"
@@ -396,7 +421,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="قائمة التحميلات (0)"
-                    android:textColor="#FFFFFF"
+                    android:textColor="@color/text_primary"
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
@@ -405,9 +430,9 @@
                     android:layout_width="wrap_content"
                     android:layout_height="36dp"
                     android:text="تنظيف المكتمل"
-                    android:textColor="#B0B8C8"
+                    android:textColor="@color/text_muted"
                     android:textSize="11.5sp"
-                    app:backgroundTint="#1C2230"
+                    app:backgroundTint="@color/bg_surface_2"
                     app:cornerRadius="8dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp" />
@@ -419,7 +444,7 @@
                 android:layout_height="match_parent"
                 android:text="مفيش تحميلات حالياً.
 حط أي رابط من الصفحة الرئيسية أو ابعته بزر المشاركة (Share)."
-                android:textColor="#7F8C9A"
+                android:textColor="@color/text_muted"
                 android:textSize="14sp"
                 android:gravity="center" />
 
@@ -436,7 +461,7 @@
         android:layout_width="match_parent"
         android:layout_height="60dp"
         android:orientation="horizontal"
-        android:background="#141821"
+        android:background="@color/bg_surface"
         android:padding="6dp">
 
         <com.google.android.material.button.MaterialButton
@@ -445,7 +470,7 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:text="🏠 التحميل"
-            android:textColor="#FFFFFF"
+            android:textColor="@color/text_primary"
             android:textStyle="bold"
             app:backgroundTint="#FF3B5C"
             app:cornerRadius="12dp"
@@ -459,9 +484,9 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:text="📥 التحميلات (0)"
-            android:textColor="#8F9BB3"
+            android:textColor="@color/text_muted"
             android:textStyle="bold"
-            app:backgroundTint="#1C2230"
+            app:backgroundTint="@color/bg_surface_2"
             app:cornerRadius="12dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"

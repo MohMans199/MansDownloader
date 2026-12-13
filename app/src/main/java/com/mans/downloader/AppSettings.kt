@@ -14,6 +14,9 @@ object AppSettings {
     private const val KEY_SUBS = "download_subs"
     private const val KEY_UPDATE_SOURCE = "update_source"
     private const val KEY_COOKIES = "cookies_text"
+    private const val KEY_DARK = "dark_mode"
+    private const val KEY_WIFI_ONLY = "wifi_only"
+    private const val KEY_EMBED_THUMB = "embed_thumb"
 
     private lateinit var prefs: SharedPreferences
 
@@ -55,6 +58,21 @@ object AppSettings {
     var cookiesText: String
         get() = prefs.getString(KEY_COOKIES, "") ?: ""
         set(v) = prefs.edit().putString(KEY_COOKIES, v).apply()
+
+    /** الوضع الليلي (افتراضي مفعّل). */
+    var darkMode: Boolean
+        get() = prefs.getBoolean(KEY_DARK, true)
+        set(v) = prefs.edit().putBoolean(KEY_DARK, v).apply()
+
+    /** يمنع التحميل على بيانات الموبايل. */
+    var wifiOnly: Boolean
+        get() = prefs.getBoolean(KEY_WIFI_ONLY, false)
+        set(v) = prefs.edit().putBoolean(KEY_WIFI_ONLY, v).apply()
+
+    /** يضمّن غلاف الفيديو في ملفات الصوت. */
+    var embedThumbnail: Boolean
+        get() = prefs.getBoolean(KEY_EMBED_THUMB, true)
+        set(v) = prefs.edit().putBoolean(KEY_EMBED_THUMB, v).apply()
 
     var downloadSubs: Boolean
         get() = prefs.getBoolean(KEY_SUBS, false)

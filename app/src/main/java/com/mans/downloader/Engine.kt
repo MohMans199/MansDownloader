@@ -16,9 +16,14 @@ object Engine {
     const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
     /** طلب yt-dlp بالإعدادات الأساسية اللي بتخلي المواقع تقبل (UA ثابت + geo). */
-    fun request(context: Context, url: String): com.yausername.youtubedl_android.YoutubeDLRequest {
+    fun request(context: Context, url: String, playlist: Boolean = false): com.yausername.youtubedl_android.YoutubeDLRequest {
         val req = com.yausername.youtubedl_android.YoutubeDLRequest(url)
-        req.addOption("--no-playlist")
+        if (playlist) {
+            req.addOption("--yes-playlist")
+            req.addOption("--ignore-errors")
+        } else {
+            req.addOption("--no-playlist")
+        }
         req.addOption("--geo-bypass")
         req.addOption("--user-agent", UA)
         return req

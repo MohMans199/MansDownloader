@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.MansDownloader" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="colorPrimary">#FF3B5C</item>
+        <item name="colorPrimary">@color/launcher_bg</item>
         <item name="colorPrimaryVariant">#E62E4D</item>
         <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="android:statusBarColor">#141821</item>
-        <item name="android:navigationBarColor">#141821</item>
-        <item name="android:windowBackground">#0B0D12</item>
+        <item name="android:statusBarColor">@color/bg_surface</item>
+        <item name="android:navigationBarColor">@color/bg_surface</item>
+        <item name="android:windowBackground">@color/bg_main</item>
     </style>
 </resources>
