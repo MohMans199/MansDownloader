@@ -108,7 +108,11 @@ class SettingsActivity : AppCompatActivity() {
             finish()
         })
 
-        root.addView(label("الإصدار ${BuildConfig.VERSION_NAME}", 13f, R.color.text_primary, true, top = 24))
+        root.addView(label("الإصدار ${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})", 13f, R.color.text_primary, true, top = 24))
+        root.addView(label(
+            AppSettings.lastUpdateStatus.ifBlank { "لسه مفيش فحص تحديث" },
+            12f, R.color.text_muted, false
+        ))
         root.addView(button("فحص التحديثات", R.color.launcher_bg) {
             UpdateFlow.check(this, manual = true)
         })

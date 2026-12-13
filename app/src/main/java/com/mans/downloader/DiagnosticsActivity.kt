@@ -42,7 +42,8 @@ class DiagnosticsActivity : AppCompatActivity() {
             .joinToString("\n").ifBlank { "update: لسه مفيش فحص تحديث" }
 
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(btn("تحديث") { reload() })
+        actions.addView(btn("فحص التحديثات") { UpdateFlow.check(this, manual = true) })
+        actions.addView(btn("تحديث اللوج") { reload() })
         actions.addView(btn("مشاركة") { share() })
         actions.addView(btn("مسح") {
             Diag.clear()

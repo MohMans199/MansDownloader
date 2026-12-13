@@ -17,6 +17,7 @@ object AppSettings {
     private const val KEY_DARK = "dark_mode"
     private const val KEY_WIFI_ONLY = "wifi_only"
     private const val KEY_EMBED_THUMB = "embed_thumb"
+    private const val KEY_LAST_UPDATE = "last_update_status"
 
     private lateinit var prefs: SharedPreferences
 
@@ -73,6 +74,11 @@ object AppSettings {
     var embedThumbnail: Boolean
         get() = prefs.getBoolean(KEY_EMBED_THUMB, true)
         set(v) = prefs.edit().putBoolean(KEY_EMBED_THUMB, v).apply()
+
+    /** نتيجة آخر فحص تحديث — بتظهر في الإعدادات. */
+    var lastUpdateStatus: String
+        get() = prefs.getString(KEY_LAST_UPDATE, "") ?: ""
+        set(v) = prefs.edit().putString(KEY_LAST_UPDATE, v).apply()
 
     var downloadSubs: Boolean
         get() = prefs.getBoolean(KEY_SUBS, false)
