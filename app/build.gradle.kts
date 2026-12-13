@@ -11,14 +11,35 @@ android {
         applicationId = "com.mans.downloader"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+
+    // مفتاح التوقيع يُقرأ من GitHub Secrets وقت البناء فقط، ومش موجود في الريبو
+    val keystorePath = System.getenv("MANS_KEYSTORE")
+    val hasKeystore = keystorePath != null && File(keystorePath).exists()
+    signingConfigs {
+        if (hasKeystore) {
+            create("release") {
+                storeFile = File(keystorePath!!)
+                storePassword = System.getenv("MANS_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("MANS_KEY_ALIAS")
+                keyPassword = System.getenv("MANS_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

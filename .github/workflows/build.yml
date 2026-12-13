@@ -23,26 +23,35 @@ jobs:
           java-version: '17'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Build debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
-
-      - name: Show APK info
-        run: ls -l app/build/outputs/apk/debug/
+      - name: Build signed release APK
+        env:
+          MANS_KEYSTORE_B64: ${{ secrets.MANS_KEYSTORE_B64 }}
+          MANS_KEYSTORE_PASSWORD: ${{ secrets.MANS_KEYSTORE_PASSWORD }}
+          MANS_KEY_ALIAS: ${{ secrets.MANS_KEY_ALIAS }}
+          MANS_KEY_PASSWORD: ${{ secrets.MANS_KEY_PASSWORD }}
+        run: |
+          set -e
+          echo "$MANS_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/mans-release.jks"
+          export MANS_KEYSTORE="$RUNNER_TEMP/mans-release.jks"
+          gradle :app:assembleRelease --no-daemon --stacktrace
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          cp app/build/outputs/apk/release/app-release.apk "MansDownloader-${VERSION}.apk"
+          ls -l app/build/outputs/apk/release/ "MansDownloader-${VERSION}.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MansDownloader-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: MansDownloader-apk
+          path: MansDownloader-*.apk
           if-no-files-found: error
 
       - name: Publish Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: app/build/outputs/apk/debug/*.apk
+          files: MansDownloader-*.apk
           generate_release_notes: true

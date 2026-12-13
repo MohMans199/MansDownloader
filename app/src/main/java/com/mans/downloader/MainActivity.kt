@@ -96,6 +96,13 @@ class MainActivity : AppCompatActivity() {
 
         val engineStatusText = findViewById<TextView>(R.id.engineStatusText)
         val btnUpdateEngine = findViewById<MaterialButton>(R.id.btnUpdateEngine)
+        val btnAppUpdate = findViewById<MaterialButton>(R.id.btnAppUpdate)
+        btnAppUpdate.text = "v" + BuildConfig.VERSION_NAME
+        btnAppUpdate.setOnClickListener { checkAppUpdate(manual = true) }
+        scope.launch {
+            delay(2500)
+            checkAppUpdate(manual = false)
+        }
         urlInput = findViewById(R.id.urlInput)
         val platformBadge = findViewById<TextView>(R.id.platformBadge)
         val btnPaste = findViewById<MaterialButton>(R.id.btnPaste)
@@ -573,6 +580,81 @@ class MainActivity : AppCompatActivity() {
                 view.setTextColor(Color.WHITE)
                 view.setBackgroundColor(Color.parseColor("#141821"))
                 return view
+            }
+        }
+    }
+
+
+    // ================= تحديث التطبيق من جوه التطبيق =================
+
+    private fun checkAppUpdate(manual: Boolean) {
+        if (manual) Toast.makeText(this, "بجيب آخر إصدار…", Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val info = withContext(Dispatchers.IO) {
+                runCatching { AppUpdater.fetchLatest() }.getOrNull()
+            }
+            if (info == null) {
+                if (manual) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "مش قادر أتأكد من التحديثات، اتأكد من الاتصال بالنت",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                return@launch
+            }
+            val current = AppUpdater.currentVersion()
+            if (!AppUpdater.isNewer(info.version, current)) {
+                if (manual) {
+                    Toast.makeText(this@MainActivity, "أنت على أحدث إصدار ($current)", Toast.LENGTH_LONG).show()
+                }
+                return@launch
+            }
+            val sizeMb = if (info.sizeBytes > 0) "%.1f ميجا".format(info.sizeBytes / 1048576.0) else "غير معروف"
+            val msg = "الإصدار الجديد: ${info.version}\nالمقاس: $sizeMb\n\n${info.notes.take(400)}"
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle("تحديث التطبيق متاح")
+                .setMessage(msg)
+                .setPositiveButton("تحميل وتثبيت") { _, _ -> startAppUpdate(info) }
+                .setNegativeButton("لاحقاً", null)
+                .show()
+        }
+    }
+
+    private fun startAppUpdate(info: AppUpdater.ReleaseInfo) {
+        if (!AppUpdater.canInstallPackages(this)) {
+            AlertDialog.Builder(this)
+                .setTitle("محتاج إذن التثبيت")
+                .setMessage("فعّل «السماح من هذا المصدر» لهذا التطبيق، وبعدها ارجع ودوس زر التحديث تاني.")
+                .setPositiveButton("فتح الإعدادات") { _, _ -> AppUpdater.openInstallPermissionSettings(this) }
+                .setNegativeButton("إلغاء", null)
+                .show()
+            return
+        }
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("جاري تحميل التحديث")
+            .setMessage("0%")
+            .setCancelable(false)
+            .create()
+        dlg.show()
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    AppUpdater.downloadApk(this@MainActivity, info) { p ->
+                        runOnUiThread { dlg.setMessage("$p%") }
+                    }
+                }
+            }
+            dlg.dismiss()
+            result.onSuccess { file ->
+                Toast.makeText(this@MainActivity, "خلص التحميل، كمّل التثبيت", Toast.LENGTH_SHORT).show()
+                AppUpdater.installApk(this@MainActivity, file)
+            }.onFailure { e ->
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("التحميل فشل")
+                    .setMessage(e.message ?: "خطأ غير معروف")
+                    .setPositiveButton("حسناً", null)
+                    .show()
             }
         }
     }
