@@ -1,7 +1,6 @@
 package com.mans.downloader
 
 import android.content.Intent
-import android.graphics.Color
 import android.os.Bundle
 import android.widget.Button
 import android.widget.LinearLayout
@@ -9,8 +8,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 
-/** شاشة تشخيص بسيطة: آخر أسطر المحرك + أخطاء التحميل + الإصدار. */
+/** شاشة تشخيص: آخر أسطر المحرك + حالة التحديث + الإصدار. */
 class DiagnosticsActivity : AppCompatActivity() {
 
     private lateinit var box: TextView
@@ -22,20 +22,19 @@ class DiagnosticsActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(30, 30, 30, 30)
-            setBackgroundColor(Color.parseColor("#0B0D12"))
+            setBackgroundColor(col(R.color.bg_main))
         }
 
-        val head = TextView(this).apply {
+        root.addView(TextView(this).apply {
             text = "التشخيص — الإصدار ${BuildConfig.VERSION_NAME}"
             textSize = 17f
-            setTextColor(Color.WHITE)
+            setTextColor(col(R.color.text_primary))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-        }
-        root.addView(head)
+        })
 
         val upd = TextView(this).apply {
             textSize = 11f
-            setTextColor(Color.parseColor("#7BD88F"))
+            setTextColor(col(R.color.launcher_bg))
             setTextIsSelectable(true)
         }
         root.addView(upd)
@@ -54,18 +53,19 @@ class DiagnosticsActivity : AppCompatActivity() {
 
         box = TextView(this).apply {
             textSize = 10.5f
-            setTextColor(Color.parseColor("#B8C4D8"))
+            setTextColor(col(R.color.text_primary))
             setTextIsSelectable(true)
             typeface = android.graphics.Typeface.MONOSPACE
         }
-        val scroll = ScrollView(this).apply { addView(box) }
-        root.addView(scroll, LinearLayout.LayoutParams(
+        root.addView(ScrollView(this).apply { addView(box) }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
         setContentView(root)
         reload()
     }
+
+    private fun col(id: Int): Int = ContextCompat.getColor(this, id)
 
     private fun reload() {
         box.text = Diag.tail(250)
@@ -82,8 +82,8 @@ class DiagnosticsActivity : AppCompatActivity() {
 
     private fun btn(t: String, onClick: () -> Unit): Button = Button(this).apply {
         text = t
-        setTextColor(Color.WHITE)
-        setBackgroundColor(Color.parseColor("#2E4053"))
+        setTextColor(col(R.color.text_primary))
+        setBackgroundColor(col(R.color.bg_surface_2))
         setOnClickListener { onClick() }
     }
 }

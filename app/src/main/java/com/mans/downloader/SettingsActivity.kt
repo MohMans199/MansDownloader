@@ -1,28 +1,21 @@
 package com.mans.downloader
 
 import android.content.Intent
-import android.graphics.Color
 import android.os.Bundle
 import android.text.InputType
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
-import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 
-/** شاشة الإعدادات: عدد التحميلات المتوازية، حد السرعة، مجلد الحفظ، الإشعارات. */
+/** شاشة الإعدادات — بألوان الثيم (نهاري/ليلي). */
 class SettingsActivity : AppCompatActivity() {
-
-    private val bg = "#0B0D12"
-    private val card = "#141821"
-    private val accent = "#FF3B5C"
-    private val muted = "#8F9BB3"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,14 +24,14 @@ class SettingsActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(40, 40, 40, 60)
-            setBackgroundColor(Color.parseColor(bg))
+            setBackgroundColor(col(R.color.bg_main))
         }
 
-        root.addView(label("الإعدادات", 20f, "#FFFFFF", true))
+        root.addView(label("الإعدادات", 20f, R.color.text_primary, true))
 
         // عدد التحميلات المتوازية
-        root.addView(label("عدد التحميلات في نفس الوقت: ١ إلى ٤", 13f, muted, false, top = 18))
-        val parallelText = label("الحالي: ${AppSettings.maxParallel}", 14f, "#FFFFFF", true)
+        root.addView(label("عدد التحميلات في نفس الوقت: ١ إلى ٤", 13f, R.color.text_muted, false, top = 18))
+        val parallelText = label("الحالي: ${AppSettings.maxParallel}", 14f, R.color.text_primary, true)
         root.addView(parallelText)
         val seek = SeekBar(this).apply {
             max = 3
@@ -54,87 +47,33 @@ class SettingsActivity : AppCompatActivity() {
         root.addView(seek)
 
         // حد السرعة
-        root.addView(label("حد السرعة (فاضي = بدون حد، مثال: 1M أو 500K)", 13f, muted, false, top = 20))
-        val speed = EditText(this).apply {
-            setText(AppSettings.speedLimit)
-            hint = "بدون حد"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor(muted))
-            inputType = InputType.TYPE_CLASS_TEXT
-        }
+        root.addView(label("حد السرعة (فاضي = بدون حد، مثال: 1M أو 500K)", 13f, R.color.text_muted, false, top = 20))
+        val speed = edit(AppSettings.speedLimit, "بدون حد")
         root.addView(speed)
 
         // مجلد الحفظ
-        root.addView(label("مجلد الحفظ داخل Downloads", 13f, muted, false, top = 20))
-        val folder = EditText(this).apply {
-            setText(AppSettings.saveFolder)
-            setTextColor(Color.WHITE)
-            inputType = InputType.TYPE_CLASS_TEXT
-        }
+        root.addView(label("مجلد الحفظ داخل Downloads", 13f, R.color.text_muted, false, top = 20))
+        val folder = edit(AppSettings.saveFolder, "MansDownloader")
         root.addView(folder)
 
         // مصدر التحديث البديل
-        root.addView(label("مصدر التحديث (لينك APK مباشر — سيبها فاضية لجيت هاب)", 13f, muted, false, top = 20))
-        val updateSrc = EditText(this).apply {
-            setText(AppSettings.updateSource)
-            hint = "https://example.com/MansDownloader.apk"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor(muted))
-            inputType = InputType.TYPE_CLASS_TEXT
-        }
+        root.addView(label("مصدر التحديث (لينك APK مباشر — سيبها فاضية لجيت هاب)", 13f, R.color.text_muted, false, top = 20))
+        val updateSrc = edit(AppSettings.updateSource, "https://example.com/MansDownloader.apk")
         root.addView(updateSrc)
 
-        // مفاتيح
-        val notif = Switch(this).apply {
-            text = "إظهار إشعار التحميل"
-            isChecked = AppSettings.notificationsEnabled
-            setTextColor(Color.WHITE)
-            setPadding(0, 24, 0, 0)
-        }
-        root.addView(notif)
-
-        val sponsor = Switch(this).apply {
-            text = "تخطي مقاطع الرعاية (YouTube)"
-            isChecked = AppSettings.skipSponsor
-            setTextColor(Color.WHITE)
-        }
-        root.addView(sponsor)
-
-        val wifiOnly = Switch(this).apply {
-            text = "تحميل على واي فاي بس (مش بيستخدم بيانات الموبايل)"
-            isChecked = AppSettings.wifiOnly
-            setTextColor(Color.WHITE)
-            setPadding(0, 24, 0, 0)
-        }
-        root.addView(wifiOnly)
-
-        val embedThumb = Switch(this).apply {
-            text = "ضمّن غلاف الفيديو في ملفات الصوت (mp3)"
-            isChecked = AppSettings.embedThumbnail
-            setTextColor(Color.WHITE)
-        }
-        root.addView(embedThumb)
-
-        val subs = Switch(this).apply {
-            text = "تنزيل الترجمة العربية/الإنجليزية"
-            isChecked = AppSettings.downloadSubs
-            setTextColor(Color.WHITE)
-        }
-        root.addView(subs)
-
-        // كوكيز المواقع اللي بتطلب دخول (فيسبوك/إنستجرام)
-        root.addView(label("كوكيز فيسبوك (اختياري) — الصق كوكيز المتصفح بصيغة Netscape", 13f, muted, false, top = 22))
+        // كوكيز
+        root.addView(label("كوكيز فيسبوك (اختياري) — الصق كوكيز المتصفح بصيغة Netscape", 13f, R.color.text_muted, false, top = 22))
         val cookiesBox = EditText(this).apply {
             setText(AppSettings.cookiesText)
             hint = "# Netscape HTTP Cookie File"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor(muted))
+            setTextColor(col(R.color.text_primary))
+            setHintTextColor(col(R.color.text_muted))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 3
         }
         root.addView(cookiesBox)
-        root.addView(label("بتتخزن على الجهاز بس، ومش بتتبعت لأي مكان.", 11f, muted, false))
-        root.addView(button("استيراد ملف كوكيز", "#2E4053") {
+        root.addView(label("بتتخزن على الجهاز بس، ومش بتتبعت لأي مكان.", 11f, R.color.text_muted, false))
+        root.addView(button("استيراد ملف كوكيز", R.color.bg_surface_2) {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
@@ -142,36 +81,47 @@ class SettingsActivity : AppCompatActivity() {
             runCatching { startActivityForResult(intent, 21) }
         })
 
-        root.addView(button("حفظ", accent) {
+        // مفاتيح
+        val wifiOnly = toggle("تحميل على واي فاي بس (مش بيستخدم بيانات الموبايل)", AppSettings.wifiOnly, top = 24)
+        root.addView(wifiOnly)
+        val embedThumb = toggle("ضمّن غلاف الفيديو في ملفات الصوت (mp3)", AppSettings.embedThumbnail)
+        root.addView(embedThumb)
+        val notif = toggle("إظهار إشعار التحميل", AppSettings.notificationsEnabled)
+        root.addView(notif)
+        val sponsor = toggle("تخطي مقاطع الرعاية (YouTube)", AppSettings.skipSponsor)
+        root.addView(sponsor)
+        val subs = toggle("تنزيل الترجمة العربية/الإنجليزية", AppSettings.downloadSubs)
+        root.addView(subs)
+
+        root.addView(button("حفظ", R.color.launcher_bg) {
             AppSettings.maxParallel = seek.progress + 1
             AppSettings.speedLimit = speed.text.toString().trim()
             AppSettings.saveFolder = folder.text.toString().trim()
-            AppSettings.notificationsEnabled = notif.isChecked
-            AppSettings.skipSponsor = sponsor.isChecked
-            AppSettings.downloadSubs = subs.isChecked
             AppSettings.updateSource = updateSrc.text.toString().trim()
             AppSettings.cookiesText = cookiesBox.text.toString()
             AppSettings.wifiOnly = wifiOnly.isChecked
             AppSettings.embedThumbnail = embedThumb.isChecked
+            AppSettings.notificationsEnabled = notif.isChecked
+            AppSettings.skipSponsor = sponsor.isChecked
+            AppSettings.downloadSubs = subs.isChecked
             Toast.makeText(this, "اتحفظت الإعدادات", Toast.LENGTH_SHORT).show()
             finish()
         })
 
-        root.addView(button("شاشة التشخيص (اللوج)", "#2E4053") {
-            startActivity(Intent(this, DiagnosticsActivity::class.java))
-        })
-
-        root.addView(label("الإصدار ${BuildConfig.VERSION_NAME}", 13f, "#FFFFFF", true, top = 24))
-        root.addView(button("فحص التحديثات", accent) {
+        root.addView(label("الإصدار ${BuildConfig.VERSION_NAME}", 13f, R.color.text_primary, true, top = 24))
+        root.addView(button("فحص التحديثات", R.color.launcher_bg) {
             UpdateFlow.check(this, manual = true)
         })
-        root.addView(button("تحديث محرك yt-dlp", "#2E4053") {
+        root.addView(button("تحديث محرك yt-dlp", R.color.bg_surface_2) {
             Toast.makeText(this, "بحدّث المحرك…", Toast.LENGTH_SHORT).show()
             Thread {
                 val msg = runCatching { Engine.updateEngine(applicationContext) }
                     .getOrElse { "فشل: ${it.message}" }
                 runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
             }.start()
+        })
+        root.addView(button("شاشة التشخيص (اللوج)", R.color.bg_surface_2) {
+            startActivity(Intent(this, DiagnosticsActivity::class.java))
         })
 
         setContentView(ScrollView(this).apply { addView(root) })
@@ -193,20 +143,37 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun label(t: String, size: Float, color: String, bold: Boolean, top: Int = 0): TextView =
+    private fun col(id: Int): Int = ContextCompat.getColor(this, id)
+
+    private fun edit(value: String, hintText: String): EditText = EditText(this).apply {
+        setText(value)
+        hint = hintText
+        setTextColor(col(R.color.text_primary))
+        setHintTextColor(col(R.color.text_muted))
+        inputType = InputType.TYPE_CLASS_TEXT
+    }
+
+    private fun toggle(text: String, checked: Boolean, top: Int = 0): Switch = Switch(this).apply {
+        this.text = text
+        isChecked = checked
+        setTextColor(col(R.color.text_primary))
+        if (top > 0) setPadding(0, top, 0, 0)
+    }
+
+    private fun label(t: String, size: Float, colorRes: Int, bold: Boolean, top: Int = 0): TextView =
         TextView(this).apply {
             text = t
             textSize = size
-            setTextColor(Color.parseColor(color))
+            setTextColor(col(colorRes))
             if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             if (top > 0) setPadding(0, top, 0, 4)
         }
 
-    private fun button(t: String, color: String, onClick: () -> Unit): Button =
+    private fun button(t: String, colorRes: Int, onClick: () -> Unit): Button =
         Button(this).apply {
             text = t
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor(color))
+            setTextColor(if (colorRes == R.color.launcher_bg) android.graphics.Color.WHITE else col(R.color.text_primary))
+            setBackgroundColor(col(colorRes))
             setOnClickListener { onClick() }
             setPadding(0, 18, 0, 18)
         }
