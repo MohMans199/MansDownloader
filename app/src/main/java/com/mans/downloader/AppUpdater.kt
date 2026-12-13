@@ -88,21 +88,37 @@ object AppUpdater {
                 Diag.add("update: فشل — مفيش ملفات (assets) في الإصدار $version")
                 return null
             }
-            var apkUrl = ""
-            var size = 0L
+            data class Asset(val name: String, val url: String, val size: Long)
+            val apks = mutableListOf<Asset>()
             for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
                 val name = a.optString("name", "")
                 if (name.endsWith(".apk", ignoreCase = true)) {
-                    apkUrl = a.optString("browser_download_url", "")
-                    size = a.optLong("size", 0L)
-                    break
+                    apks.add(
+                        Asset(
+                            name = name,
+                            url = a.optString("browser_download_url", ""),
+                            size = a.optLong("size", 0L)
+                        )
+                    )
                 }
             }
-            if (apkUrl.isEmpty()) {
+            if (apks.isEmpty()) {
                 Diag.add("update: فشل — مفيش asset بامتداد .apk")
                 return null
             }
+            val deviceAbis = Build.SUPPORTED_ABIS.map { it.lowercase() }
+            val wanted = when {
+                deviceAbis.any { it.contains("arm64") } -> "arm64-v8a"
+                deviceAbis.any { it.contains("armeabi") } -> "armeabi-v7a"
+                else -> null
+            }
+            val chosen = (wanted?.let { w -> apks.firstOrNull { it.name.lowercase().contains(w) } })
+                ?: apks.firstOrNull { it.name.lowercase().contains("universal") }
+                ?: apks.first()
+            Diag.add("update: معمارية الجهاز ${deviceAbis.joinToString(",")} → اخترت ${chosen.name}")
+            val apkUrl = chosen.url
+            val size = chosen.size
             Diag.add("update: آخر إصدار $version — لينك الملف: $apkUrl")
             return ReleaseInfo(
                 version = version,

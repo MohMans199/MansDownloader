@@ -11,8 +11,8 @@ android {
         applicationId = "com.mans.downloader"
         minSdk = 24
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.2.4"
+        versionCode = 8
+        versionName = "1.2.5"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
@@ -27,6 +27,16 @@ android {
                 keyAlias = System.getenv("MANS_KEY_ALIAS")
                 keyPassword = System.getenv("MANS_KEY_PASSWORD")
             }
+        }
+    }
+
+    // APK منفصل لكل معمارية + نسخة universal احتياطية
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = true
         }
     }
 

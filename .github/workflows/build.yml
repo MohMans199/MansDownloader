@@ -27,7 +27,7 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build signed release APK
+      - name: Build signed release APKs (per ABI + universal)
         env:
           MANS_KEYSTORE_B64: ${{ secrets.MANS_KEYSTORE_B64 }}
           MANS_KEYSTORE_PASSWORD: ${{ secrets.MANS_KEYSTORE_PASSWORD }}
@@ -39,10 +39,14 @@ jobs:
           export MANS_KEYSTORE="$RUNNER_TEMP/mans-release.jks"
           gradle :app:assembleRelease --no-daemon --stacktrace
           VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
-          cp app/build/outputs/apk/release/app-release.apk "MansDownloader-${VERSION}.apk"
-          ls -l app/build/outputs/apk/release/ "MansDownloader-${VERSION}.apk"
+          ls -l app/build/outputs/apk/release/
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk    "MansDownloader-${VERSION}-arm64-v8a.apk"
+          cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk  "MansDownloader-${VERSION}-armeabi-v7a.apk"
+          cp app/build/outputs/apk/release/app-universal-release.apk    "MansDownloader-${VERSION}-universal.apk"
+          ls -l MansDownloader-*.apk
+          for f in MansDownloader-*.apk; do echo "$f  $(md5sum "$f" | cut -d' ' -f1)"; done
 
-      - name: Upload APK artifact
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: MansDownloader-apk
