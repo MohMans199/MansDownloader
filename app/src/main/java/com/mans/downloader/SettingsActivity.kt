@@ -1,0 +1,136 @@
+package com.mans.downloader
+
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.text.InputType
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Spinner
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+
+/** شاشة الإعدادات: عدد التحميلات المتوازية، حد السرعة، مجلد الحفظ، الإشعارات. */
+class SettingsActivity : AppCompatActivity() {
+
+    private val bg = "#0B0D12"
+    private val card = "#141821"
+    private val accent = "#FF3B5C"
+    private val muted = "#8F9BB3"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        AppSettings.init(applicationContext)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(40, 40, 40, 60)
+            setBackgroundColor(Color.parseColor(bg))
+        }
+
+        root.addView(label("الإعدادات", 20f, "#FFFFFF", true))
+
+        // عدد التحميلات المتوازية
+        root.addView(label("عدد التحميلات في نفس الوقت: ١ إلى ٤", 13f, muted, false, top = 18))
+        val parallelText = label("الحالي: ${AppSettings.maxParallel}", 14f, "#FFFFFF", true)
+        root.addView(parallelText)
+        val seek = SeekBar(this).apply {
+            max = 3
+            progress = AppSettings.maxParallel - 1
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                    parallelText.text = "الحالي: ${p + 1}"
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        }
+        root.addView(seek)
+
+        // حد السرعة
+        root.addView(label("حد السرعة (فاضي = بدون حد، مثال: 1M أو 500K)", 13f, muted, false, top = 20))
+        val speed = EditText(this).apply {
+            setText(AppSettings.speedLimit)
+            hint = "بدون حد"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor(muted))
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        root.addView(speed)
+
+        // مجلد الحفظ
+        root.addView(label("مجلد الحفظ داخل Downloads", 13f, muted, false, top = 20))
+        val folder = EditText(this).apply {
+            setText(AppSettings.saveFolder)
+            setTextColor(Color.WHITE)
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        root.addView(folder)
+
+        // مفاتيح
+        val notif = Switch(this).apply {
+            text = "إظهار إشعار التحميل"
+            isChecked = AppSettings.notificationsEnabled
+            setTextColor(Color.WHITE)
+            setPadding(0, 24, 0, 0)
+        }
+        root.addView(notif)
+
+        val sponsor = Switch(this).apply {
+            text = "تخطي مقاطع الرعاية (YouTube)"
+            isChecked = AppSettings.skipSponsor
+            setTextColor(Color.WHITE)
+        }
+        root.addView(sponsor)
+
+        val subs = Switch(this).apply {
+            text = "تنزيل الترجمة العربية/الإنجليزية"
+            isChecked = AppSettings.downloadSubs
+            setTextColor(Color.WHITE)
+        }
+        root.addView(subs)
+
+        root.addView(button("حفظ", accent) {
+            AppSettings.maxParallel = seek.progress + 1
+            AppSettings.speedLimit = speed.text.toString().trim()
+            AppSettings.saveFolder = folder.text.toString().trim()
+            AppSettings.notificationsEnabled = notif.isChecked
+            AppSettings.skipSponsor = sponsor.isChecked
+            AppSettings.downloadSubs = subs.isChecked
+            Toast.makeText(this, "اتحفظت الإعدادات", Toast.LENGTH_SHORT).show()
+            finish()
+        })
+
+        root.addView(button("شاشة التشخيص (اللوج)", "#2E4053") {
+            startActivity(Intent(this, DiagnosticsActivity::class.java))
+        })
+
+        root.addView(label("الإصدار ${BuildConfig.VERSION_NAME}", 12f, muted, false, top = 24))
+
+        setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    private fun label(t: String, size: Float, color: String, bold: Boolean, top: Int = 0): TextView =
+        TextView(this).apply {
+            text = t
+            textSize = size
+            setTextColor(Color.parseColor(color))
+            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            if (top > 0) setPadding(0, top, 0, 4)
+        }
+
+    private fun button(t: String, color: String, onClick: () -> Unit): Button =
+        Button(this).apply {
+            text = t
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor(color))
+            setOnClickListener { onClick() }
+            setPadding(0, 18, 0, 18)
+        }
+}

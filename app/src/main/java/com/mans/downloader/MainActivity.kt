@@ -34,31 +34,18 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 
-enum class TaskState { DOWNLOADING, PAUSED, COMPLETED, ERROR }
-
-data class DownloadTask(
-    val id: String = UUID.randomUUID().toString().substring(0, 8),
-    val url: String,
-    var title: String,
-    val isAudio: Boolean,
-    val quality: String,
-    val format: String,
-    var progress: Int = 0,
-    var status: String = "جاري التجهيز...",
-    var state: TaskState = TaskState.DOWNLOADING,
-    var userPaused: Boolean = false,
-    var userCancelled: Boolean = false,
-    var savedUri: Uri? = null
-)
-
 class MainActivity : AppCompatActivity() {
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var isEngineReady = false
     private var isAudioMode = false
     private var previewStreamUrl: String? = null
+    private var picker: FormatPicker? = null
+    private lateinit var qualitySpinner: Spinner
+    private lateinit var formatSpinner: Spinner
 
-    private val tasks = mutableListOf<DownloadTask>()
+    private val tasks: MutableList<DownloadTask> get() = DownloadStore.tasks
+    private val queueListener: () -> Unit = { runOnUiThread { updateQueueUI() } }
     private lateinit var adapter: DownloadsAdapter
 
     private val videoQualities = listOf(
@@ -94,8 +81,16 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        Diag.attach(applicationContext)
+        AppSettings.init(applicationContext)
+        DownloadStore.init(applicationContext)
+        TaskBus.add(queueListener)
+        askNotificationPermission()
+
         val engineStatusText = findViewById<TextView>(R.id.engineStatusText)
         val btnUpdateEngine = findViewById<MaterialButton>(R.id.btnUpdateEngine)
+        val btnSettings = findViewById<MaterialButton>(R.id.btnSettings)
+        btnSettings.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
         val btnAppUpdate = findViewById<MaterialButton>(R.id.btnAppUpdate)
         btnAppUpdate.text = "v" + BuildConfig.VERSION_NAME
         btnAppUpdate.setOnClickListener { checkAppUpdate(manual = true) }
@@ -117,8 +112,8 @@ class MainActivity : AppCompatActivity() {
 
         val btnModeVideo = findViewById<MaterialButton>(R.id.btnModeVideo)
         val btnModeAudio = findViewById<MaterialButton>(R.id.btnModeAudio)
-        val qualitySpinner = findViewById<Spinner>(R.id.qualitySpinner)
-        val formatSpinner = findViewById<Spinner>(R.id.formatSpinner)
+        qualitySpinner = findViewById(R.id.qualitySpinner)
+        formatSpinner = findViewById(R.id.formatSpinner)
         val btnStartDownload = findViewById<MaterialButton>(R.id.btnStartDownload)
         val btnClearFinished = findViewById<MaterialButton>(R.id.btnClearFinished)
 
@@ -225,6 +220,8 @@ class MainActivity : AppCompatActivity() {
                     val info = result.first
                     val bmp = result.second
                     previewStreamUrl = result.third
+                    picker = FormatPicker(info.formats ?: arrayListOf(), Engine.ffmpegReady)
+                    refreshFormatSpinners()
 
                     val durSec = info.duration
                     val durText = if (durSec > 0) String.format("%02d:%02d", durSec / 60, durSec % 60) else "غير محددة"
@@ -254,7 +251,7 @@ class MainActivity : AppCompatActivity() {
         tabDownloads.setOnClickListener { showTab(home = false) }
 
         btnClearFinished.setOnClickListener {
-            tasks.removeAll { it.state == TaskState.COMPLETED }
+            tasks.filter { it.state == TaskState.COMPLETED }.map { it.id }.forEach { DownloadStore.remove(it) }
             updateQueueUI()
         }
 
@@ -263,13 +260,10 @@ class MainActivity : AppCompatActivity() {
         // تجهيز المحرك
         scope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    YoutubeDL.getInstance().init(application)
-                    FFmpeg.getInstance().init(application)
-                }
+                withContext(Dispatchers.IO) { Engine.ensure(application) }
                 isEngineReady = true
                 btnStartDownload.isEnabled = true
-                engineStatusText.text = "● المحرك جاهز (FFmpeg مفعّل)"
+                engineStatusText.text = "● المحرك جاهز (${Engine.version(application)})"
                 engineStatusText.setTextColor(Color.parseColor("#2ECC71"))
             } catch (e: Exception) {
                 engineStatusText.text = "● خطأ في المحرك: ${e.message}"
@@ -305,20 +299,29 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
+            val q = qualitySpinner.selectedItem as? FormatPicker.Quality
+            val ext = (formatSpinner.selectedItem as? String)
+                ?: if (isAudioMode) "m4a" else "mp4"
+            val choice = picker?.resolve(if (isAudioMode) 1 else 0, q?.key ?: FormatPicker.AUTO, ext)
+                ?: FormatPicker.Choice(
+                    if (isAudioMode) "bestaudio/best" else "bv*+ba/b",
+                    ext, isAudioMode, "أفضل جودة"
+                )
             val task = DownloadTask(
                 url = cleanUrl,
                 title = cleanUrl.take(55),
                 isAudio = isAudioMode,
-                quality = qualitySpinner.selectedItem.toString(),
-                format = formatSpinner.selectedItem.toString()
+                quality = choice.label,
+                format = choice.ext,
+                selector = choice.formatId
             )
-            tasks.add(0, task)
+            DownloadStore.add(task)
             urlInput.text.clear()
             previewCard.visibility = View.GONE
             previewStreamUrl = null
             updateQueueUI()
             showTab(home = false)
-            startTaskWorker(task)
+            DownloadService.startTask(this, task.id)
         }
     }
 
@@ -382,7 +385,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun playDownloadedTask(task: DownloadTask) {
-        val uri = task.savedUri
+        val uri = task.savedUri()
         if (uri == null) {
             Toast.makeText(this, "الملف محفوظ في Downloads/MansDownloader", Toast.LENGTH_SHORT).show()
             return
@@ -419,119 +422,51 @@ class MainActivity : AppCompatActivity() {
         adapter.notifyDataSetChanged()
     }
 
-    private fun startTaskWorker(task: DownloadTask) {
-        task.userPaused = false
-        task.userCancelled = false
-        task.state = TaskState.DOWNLOADING
-        task.status = "جاري سحب بيانات الفيديو..."
-        updateQueueUI()
-
-        scope.launch {
-            val taskDir = File(cacheDir, "task_${task.id}")
-            if (!taskDir.exists()) taskDir.mkdirs()
-
-            try {
-                var finalUri: Uri? = null
-                withContext(Dispatchers.IO) {
-                    try {
-                        val info = YoutubeDL.getInstance().getInfo(task.url)
-                        if (!info.title.isNullOrBlank()) {
-                            task.title = info.title!!
-                            runOnUiThread { adapter.notifyDataSetChanged() }
-                        }
-                    } catch (_: Exception) {}
-
-                    val request = YoutubeDLRequest(task.url)
-                    request.addOption("-o", "${taskDir.absolutePath}/%(title).80s.%(ext)s")
-                    request.addOption("--no-playlist")
-                    request.addOption("--continue")
-                    request.addOption("--geo-bypass")
-                    request.addOption("--retries", "3")
-
-                    if (task.isAudio) {
-                        val bitrate = task.quality.split(" ")[0]
-                        request.addOption("-f", "bestaudio/best")
-                        request.addOption("-x")
-                        request.addOption("--audio-format", task.format)
-                        request.addOption("--audio-quality", "${bitrate}K")
-                    } else {
-                        if (task.quality.contains("Best")) {
-                            request.addOption("-f", "bestvideo+bestaudio/best")
-                        } else {
-                            val height = task.quality.split("p")[0]
-                            request.addOption("-f", "bestvideo[height<=$height]+bestaudio/best[height<=$height]/best")
-                        }
-                        request.addOption("--merge-output-format", task.format)
-                    }
-
-                    YoutubeDL.getInstance().execute(request, task.id) { progress, etaInSeconds, _ ->
-                        runOnUiThread {
-                            if (progress >= 0) {
-                                task.progress = progress.toInt().coerceIn(0, 100)
-                                task.status = "جاري التحميل: ${task.progress}%  •  متبقي ${etaInSeconds}ث"
-                                adapter.notifyDataSetChanged()
-                            }
-                        }
-                    }
-
-                    val files = taskDir.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") } ?: emptyList()
-                    for (file in files) {
-                        finalUri = saveFileToDownloads(file)
-                    }
-                    taskDir.deleteRecursively()
-                }
-
-                task.savedUri = finalUri
-                task.progress = 100
-                task.state = TaskState.COMPLETED
-                task.status = "تم التحميل بنجاح ✓ (Downloads/MansDownloader)"
-                updateQueueUI()
-            } catch (e: Exception) {
-                when {
-                    task.userCancelled -> {
-                        taskDir.deleteRecursively()
-                        tasks.remove(task)
-                    }
-                    task.userPaused -> {
-                        task.state = TaskState.PAUSED
-                        task.status = "متوقف مؤقتاً عند ${task.progress}% (اضغط استئناف للإكمال)"
-                    }
-                    else -> {
-                        task.state = TaskState.ERROR
-                        task.status = "خطأ: ${e.message?.take(85) ?: "تعذر التحميل"}"
-                    }
-                }
-                updateQueueUI()
+    /** يبني قوائم الجودة والصيغة من الصيغ اللي المحرك رجّعها فعلًا للرابط ده. */
+    private fun refreshFormatSpinners() {
+        val p = picker ?: return
+        val kind = if (isAudioMode) 1 else 0
+        val qualities = p.qualities(kind)
+        qualitySpinner.adapter = createPickerAdapter(qualities)
+        val first = qualities.firstOrNull()?.key ?: FormatPicker.AUTO
+        formatSpinner.adapter = createDarkAdapter(p.extensions(kind, first))
+        qualitySpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val key = qualities.getOrNull(position)?.key ?: return
+                formatSpinner.adapter = createDarkAdapter(p.extensions(kind, key))
             }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
     }
 
     private fun pauseTask(task: DownloadTask) {
-        if (task.state == TaskState.DOWNLOADING) {
-            task.userPaused = true
-            task.status = "جاري الإيقاف المؤقت..."
-            adapter.notifyDataSetChanged()
-            YoutubeDL.getInstance().destroyProcessById(task.id)
-        }
+        DownloadService.command(this, DownloadService.ACTION_PAUSE, task.id)
     }
 
     private fun resumeTask(task: DownloadTask) {
-        if (task.state == TaskState.PAUSED || task.state == TaskState.ERROR) {
-            startTaskWorker(task)
-        }
+        DownloadService.command(this, DownloadService.ACTION_RESUME, task.id)
     }
 
     private fun cancelOrDeleteTask(task: DownloadTask) {
-        if (task.state == TaskState.DOWNLOADING) {
-            task.userCancelled = true
-            task.status = "جاري الإلغاء..."
-            adapter.notifyDataSetChanged()
-            YoutubeDL.getInstance().destroyProcessById(task.id)
-        } else {
-            File(cacheDir, "task_${task.id}").deleteRecursively()
-            tasks.remove(task)
-            updateQueueUI()
+        DownloadService.command(this, DownloadService.ACTION_CANCEL, task.id)
+    }
+
+    private fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                runCatching {
+                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+                }
+            }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateQueueUI()
     }
 
     private fun saveFileToDownloads(sourceFile: File): Uri? {
@@ -563,6 +498,24 @@ class MainActivity : AppCompatActivity() {
             sourceFile.delete()
             MediaScannerConnection.scanFile(this, arrayOf(destFile.absolutePath), null, null)
             Uri.fromFile(destFile)
+        }
+    }
+
+    private fun createPickerAdapter(items: List<FormatPicker.Quality>): ArrayAdapter<FormatPicker.Quality> {
+        return object : ArrayAdapter<FormatPicker.Quality>(this, android.R.layout.simple_spinner_dropdown_item, items) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = super.getView(position, convertView, parent) as TextView
+                view.setTextColor(Color.WHITE)
+                view.setBackgroundColor(Color.parseColor("#1C2230"))
+                return view
+            }
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = super.getDropDownView(position, convertView, parent) as TextView
+                view.setTextColor(Color.WHITE)
+                view.setBackgroundColor(Color.parseColor("#141821"))
+                return view
+            }
         }
     }
 
@@ -661,6 +614,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        TaskBus.remove(queueListener)
         scope.cancel()
     }
 }
@@ -702,12 +656,14 @@ class DownloadsAdapter(
             TaskState.PAUSED -> "#F39C12"
             TaskState.COMPLETED -> "#2ECC71"
             TaskState.ERROR -> "#E74C3C"
+            TaskState.QUEUED -> "#5DADE2"
             TaskState.DOWNLOADING -> "#FF3B5C"
         }
         holder.progress.progressTintList = ColorStateList.valueOf(Color.parseColor(barColor))
 
         holder.btnPlayDone.visibility = if (task.state == TaskState.COMPLETED) View.VISIBLE else View.GONE
-        holder.btnPause.visibility = if (task.state == TaskState.DOWNLOADING) View.VISIBLE else View.GONE
+        holder.btnPause.visibility =
+            if (task.state == TaskState.DOWNLOADING || task.state == TaskState.QUEUED) View.VISIBLE else View.GONE
         holder.btnResume.visibility = if (task.state == TaskState.PAUSED || task.state == TaskState.ERROR) View.VISIBLE else View.GONE
         holder.btnResume.text = if (task.state == TaskState.ERROR) "🔄 إعادة" else "▶ استئناف"
         holder.btnCancel.text = if (task.state == TaskState.DOWNLOADING) "✖ إلغاء" else "🗑 حذف"

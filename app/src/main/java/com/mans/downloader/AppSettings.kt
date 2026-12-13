@@ -1,0 +1,50 @@
+package com.mans.downloader
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/** إعدادات المستخدم: عدد التحميلات المتوازية، حد السرعة، مجلد الحفظ، الإشعارات. */
+object AppSettings {
+    private const val PREFS = "mans_prefs"
+    private const val KEY_PARALLEL = "max_parallel"
+    private const val KEY_RATELIMIT = "speed_limit"
+    private const val KEY_FOLDER = "save_folder"
+    private const val KEY_NOTIFS = "notifications_enabled"
+    private const val KEY_SPONSOR = "skip_sponsor"
+    private const val KEY_SUBS = "download_subs"
+
+    private lateinit var prefs: SharedPreferences
+
+    fun init(context: Context) {
+        if (!::prefs.isInitialized) {
+            prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        }
+    }
+
+    /** عدد التحميلات المتزامنة (١ إلى ٤). */
+    var maxParallel: Int
+        get() = prefs.getInt(KEY_PARALLEL, 3).coerceIn(1, 4)
+        set(v) = prefs.edit().putInt(KEY_PARALLEL, v.coerceIn(1, 4)).apply()
+
+    /** حد السرعة: "" = مفتوحة، أو قيمة زي 1M / 500K. */
+    var speedLimit: String
+        get() = prefs.getString(KEY_RATELIMIT, "") ?: ""
+        set(v) = prefs.edit().putString(KEY_RATELIMIT, v.trim()).apply()
+
+    /** اسم المجلد جوه Downloads اللي بيتحفظ فيه الملف. */
+    var saveFolder: String
+        get() = prefs.getString(KEY_FOLDER, "MansDownloader")?.ifBlank { "MansDownloader" } ?: "MansDownloader"
+        set(v) = prefs.edit().putString(KEY_FOLDER, v.trim().ifBlank { "MansDownloader" }).apply()
+
+    var notificationsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_NOTIFS, true)
+        set(v) = prefs.edit().putBoolean(KEY_NOTIFS, v).apply()
+
+    var skipSponsor: Boolean
+        get() = prefs.getBoolean(KEY_SPONSOR, true)
+        set(v) = prefs.edit().putBoolean(KEY_SPONSOR, v).apply()
+
+    var downloadSubs: Boolean
+        get() = prefs.getBoolean(KEY_SUBS, false)
+        set(v) = prefs.edit().putBoolean(KEY_SUBS, v).apply()
+}

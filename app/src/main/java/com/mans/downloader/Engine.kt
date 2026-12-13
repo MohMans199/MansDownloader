@@ -1,0 +1,113 @@
+package com.mans.downloader
+
+import android.content.Context
+import com.yausername.youtubedl_android.YoutubeDL
+
+/** يجهّز محرك yt-dlp + FFmpeg مرة واحدة. لازم يتنادى من ثريد مش main. */
+object Engine {
+    /** إصدار yt-dlp المضمّن جوه الـAPK (نفس الملف res/raw/ytdlp). */
+    const val BUNDLED_YTDLP = "2026.12.06"
+
+    @Volatile private var ready = false
+    @Volatile var ffmpegReady = false
+    @Volatile var lastError: String? = null
+        private set
+
+    const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
+    /** طلب yt-dlp بالإعدادات الأساسية اللي بتخلي المواقع تقبل (UA ثابت + geo). */
+    fun request(context: Context, url: String): com.yausername.youtubedl_android.YoutubeDLRequest {
+        val req = com.yausername.youtubedl_android.YoutubeDLRequest(url)
+        req.addOption("--no-playlist")
+        req.addOption("--geo-bypass")
+        req.addOption("--user-agent", UA)
+        return req
+    }
+
+    fun isReady(): Boolean = ready
+
+    /** ملف المحرك المخزّن: <noBackupFilesDir>/youtubedl-android/yt-dlp/yt-dlp (أو الشكل القديم بملف واحد). */
+    private fun engineFile(context: Context): java.io.File {
+        val root = java.io.File(context.noBackupFilesDir, "youtubedl-android")
+        val nested = java.io.File(java.io.File(root, "yt-dlp"), "yt-dlp")
+        return if (nested.exists()) nested else java.io.File(root, "yt-dlp")
+    }
+
+    /** إصدار yt-dlp الموجود فعلاً في الملف المخزّن (أو null لو تالف). */
+    private fun cachedVersion(bin: java.io.File): String? = try {
+        java.util.zip.ZipFile(bin).use { z ->
+            val e = z.getEntry("yt_dlp/version.py")
+            if (e == null) null else {
+                val txt = z.getInputStream(e).bufferedReader().use { it.readText() }
+                Regex("__version__\\s*=\\s*'([^']+)'").find(txt)?.groupValues?.get(1)
+            }
+        }
+    } catch (t: Throwable) { null }
+
+    /**
+     * يرجّع المحرك المضمّن في الـAPK لو المخزّن أقدم منه أو تالف.
+     * لو المستخدم عمل تحديث يدوي لنسخة أحدث، بيسيبه في حاله.
+     * لازم يتنادى قبل YoutubeDL.init (اللي بينسخ الـraw لو الملف مش موجود).
+     */
+    fun refreshBundled(context: Context) {
+        try {
+            val bin = engineFile(context)
+            if (!bin.exists()) return
+            val installed = cachedVersion(bin)
+            if (installed != null && installed >= BUNDLED_YTDLP) return
+            val gone = bin.delete()
+            Diag.add("engine: رجّعت المحرك المضمّن $BUNDLED_YTDLP (كان ${installed ?: "تالف"}) delete=$gone")
+        } catch (t: Throwable) { Diag.addError(t) }
+    }
+
+    @Volatile private var updating = false
+
+    /** تحديث يدوي واحد في نفس الوقت، بعد التأكد إن المحرك مهيّأ. */
+    fun updateEngine(context: Context): String {
+        if (updating) return "في تحديث شغال بالفعل، استنى شوية"
+        updating = true
+        return try {
+            ensure(context)
+            val st = YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext)
+            val v = version(context)
+            val msg = when (st) {
+                YoutubeDL.UpdateStatus.DONE -> "المحرك اتحدّث لـ $v"
+                YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "المحرك محدّث بالفعل ($v)"
+                else -> "حالة التحديث: $st"
+            }
+            Diag.add("engine: تحديث يدوي -> $msg")
+            msg
+        } catch (t: Throwable) {
+            Diag.addError(t)
+            "فشل التحديث: " + (t.message ?: t.javaClass.simpleName)
+        } finally { updating = false }
+    }
+
+    @Synchronized
+    fun ensure(context: Context) {
+        if (ready) return
+        try {
+            refreshBundled(context)
+            YoutubeDL.getInstance().init(context.applicationContext)
+            Diag.add("engine: init ok، الإصدار " + version(context))
+            try {
+                val cls = Class.forName("com.yausername.ffmpeg.FFmpeg")
+                val inst = try {
+                    cls.getMethod("getInstance").invoke(null)
+                } catch (e: Throwable) {
+                    cls.getField("INSTANCE").get(null)   // نسخة المكتبة الجديدة object
+                }
+                cls.getMethod("init", android.content.Context::class.java).invoke(inst, context.applicationContext)
+                ffmpegReady = true
+            } catch (t: Throwable) { ffmpegReady = false; Diag.add("engine: ffmpeg مش متاح: " + (t.message ?: t.javaClass.simpleName)) }
+            Diag.add("engine: ffmpeg=" + ffmpegReady)
+            ready = true
+            lastError = null
+        } catch (t: Throwable) {
+            lastError = t.message ?: t.toString()
+            throw t
+        }
+    }
+
+    fun version(context: Context): String = try { YoutubeDL.getInstance().version(context) ?: "?" } catch (t: Throwable) { "?" }
+}
