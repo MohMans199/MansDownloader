@@ -558,11 +558,11 @@ class MainActivity : AppCompatActivity() {
         pageHome.visibility = if (home) View.VISIBLE else View.GONE
         pageDownloads.visibility = if (home) View.GONE else View.VISIBLE
 
-        tabHome.backgroundTintList = ColorStateList.valueOf(Color.parseColor(if (home) "#FF3B5C" else "#1C2230"))
-        tabHome.setTextColor(if (home) Color.WHITE else androidx.core.content.ContextCompat.getColor(this, R.color.text_muted))
+        tabHome.backgroundTintList = ColorStateList.valueOf(androidx.core.content.ContextCompat.getColor(this, if (home) R.color.color_accent else R.color.bg_surface_2))
+        tabHome.setTextColor(androidx.core.content.ContextCompat.getColor(this, if (home) R.color.color_on_accent else R.color.text_muted))
 
-        tabDownloads.backgroundTintList = ColorStateList.valueOf(Color.parseColor(if (!home) "#FF3B5C" else "#1C2230"))
-        tabDownloads.setTextColor(if (!home) Color.WHITE else androidx.core.content.ContextCompat.getColor(this, R.color.text_muted))
+        tabDownloads.backgroundTintList = ColorStateList.valueOf(androidx.core.content.ContextCompat.getColor(this, if (!home) R.color.color_accent else R.color.bg_surface_2))
+        tabDownloads.setTextColor(androidx.core.content.ContextCompat.getColor(this, if (!home) R.color.color_on_accent else R.color.text_muted))
     }
 
     private fun updateQueueUI() {

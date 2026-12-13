@@ -28,14 +28,14 @@
                 android:layout_height="wrap_content"
                 android:text="Mans Downloader"
                 android:textColor="@color/text_primary"
-                android:textSize="19sp"
+                android:textSize="20sp"
                 android:textStyle="bold"
                 android:maxLines="1"
                 android:singleLine="true"
                 android:ellipsize="end"
                 app:autoSizeTextType="uniform"
                 app:autoSizeMinTextSize="10sp"
-                app:autoSizeMaxTextSize="19sp"
+                app:autoSizeMaxTextSize="20sp"
                 app:autoSizeStepGranularity="1sp" />
 
             <TextView
@@ -44,7 +44,7 @@
                 android:layout_height="wrap_content"
                 android:text="● جاري تجهيز المحرك..."
                 android:textColor="#F39C12"
-                android:textSize="11.5sp"
+                android:textSize="12.5sp"
                 android:layout_marginTop="2dp" />
         </LinearLayout>
 
@@ -61,7 +61,7 @@
             android:textColor="@color/text_muted"
             android:textSize="11sp"
             app:strokeColor="@color/border_color"
-            app:cornerRadius="10dp"
+            app:cornerRadius="14dp"
             android:insetTop="0dp"
             android:insetBottom="0dp" />
         <com.google.android.material.button.MaterialButton
@@ -73,7 +73,7 @@
             android:text="🌙"
             android:textSize="14sp"
             app:strokeColor="@color/border_color"
-            app:cornerRadius="10dp"
+            app:cornerRadius="14dp"
             android:insetTop="0dp"
             android:insetBottom="0dp" />
 
@@ -103,7 +103,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     app:cardBackgroundColor="@color/bg_surface"
-                    app:cardCornerRadius="16dp"
+                    app:cardCornerRadius="20dp"
                     app:strokeColor="@color/border_color"
                     app:strokeWidth="1dp"
                     android:layout_marginBottom="12dp">
@@ -153,7 +153,7 @@
                             android:hint="حط رابط أو أكتر (كل رابط في سطر) — يوتيوب، تيك توك، إنستجرام، فيسبوك، X..."
                             android:textColor="@color/text_primary"
                             android:textColorHint="@color/text_muted"
-                            android:textSize="13sp"
+                            android:textSize="14sp"
                             android:padding="12dp"
                             android:inputType="textUri|textMultiLine" />
 
@@ -170,9 +170,9 @@
                                 android:layout_weight="1"
                                 android:text="📋 لصق"
                                 android:textColor="@color/text_primary"
-                                android:textSize="12sp"
+                                android:textSize="13sp"
                                 app:backgroundTint="@color/bg_surface_2"
-                                app:cornerRadius="10dp"
+                                app:cornerRadius="14dp"
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
                                 android:layout_marginEnd="6dp" />
@@ -184,9 +184,9 @@
                                 android:layout_weight="1"
                                 android:text="🔍 معاينة"
                                 android:textColor="@color/text_primary"
-                                android:textSize="12sp"
+                                android:textSize="13sp"
                                 app:backgroundTint="#1F618D"
-                                app:cornerRadius="10dp"
+                                app:cornerRadius="14dp"
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
                                 android:layout_marginEnd="6dp" />
@@ -197,9 +197,9 @@
                                 android:layout_height="38dp"
                                 android:text="مسح"
                                 android:textColor="@color/text_muted"
-                                android:textSize="12sp"
+                                android:textSize="13sp"
                                 app:backgroundTint="@color/bg_surface_2"
-                                app:cornerRadius="10dp"
+                                app:cornerRadius="14dp"
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp" />
                         </LinearLayout>
@@ -212,7 +212,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     app:cardBackgroundColor="@color/bg_surface"
-                    app:cardCornerRadius="16dp"
+                    app:cardCornerRadius="20dp"
                     app:strokeColor="@color/border_color"
                     app:strokeWidth="1dp"
                     android:layout_marginBottom="12dp"
@@ -249,7 +249,7 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:textColor="@color/text_primary"
-                                    android:textSize="13sp"
+                                    android:textSize="14sp"
                                     android:textStyle="bold"
                                     android:maxLines="2"
                                     android:ellipsize="end" />
@@ -259,7 +259,7 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:textColor="@color/text_muted"
-                                    android:textSize="11.5sp"
+                                    android:textSize="12.5sp"
                                     android:layout_marginTop="4dp" />
                             </LinearLayout>
                         </LinearLayout>
@@ -273,7 +273,7 @@
                             android:textSize="12.5sp"
                             android:textStyle="bold"
                             app:backgroundTint="#2ECC71"
-                            app:cornerRadius="10dp"
+                            app:cornerRadius="14dp"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
                             android:layout_marginTop="10dp"
@@ -286,7 +286,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     app:cardBackgroundColor="@color/bg_surface"
-                    app:cardCornerRadius="16dp"
+                    app:cardCornerRadius="20dp"
                     app:strokeColor="@color/border_color"
                     app:strokeWidth="1dp"
                     android:layout_marginBottom="14dp">
@@ -312,7 +312,7 @@
                                 android:textColor="@color/text_primary"
                                 android:textStyle="bold"
                                 app:backgroundTint="#FF3B5C"
-                                app:cornerRadius="10dp"
+                                app:cornerRadius="14dp"
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
                                 android:layout_marginEnd="6dp" />
@@ -326,7 +326,7 @@
                                 android:textColor="@color/text_muted"
                                 android:textStyle="bold"
                                 app:backgroundTint="@color/bg_surface_2"
-                                app:cornerRadius="10dp"
+                                app:cornerRadius="14dp"
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
                                 android:layout_marginStart="6dp" />
@@ -337,7 +337,7 @@
                             android:layout_height="wrap_content"
                             android:text="الجودة:"
                             android:textColor="@color/text_muted"
-                            android:textSize="12sp"
+                            android:textSize="13sp"
                             android:textStyle="bold"
                             android:layout_marginBottom="5dp" />
 
@@ -353,7 +353,7 @@
                             android:layout_height="wrap_content"
                             android:text="الصيغة:"
                             android:textColor="@color/text_muted"
-                            android:textSize="12sp"
+                            android:textSize="13sp"
                             android:textStyle="bold"
                             android:layout_marginBottom="5dp" />
 
@@ -372,7 +372,7 @@
             android:layout_height="34dp"
             android:text="⚙ خيارات متقدمة (قص / ترجمة / رعاية)"
             android:textColor="@color/text_muted"
-            android:textSize="11.5sp"
+            android:textSize="12.5sp"
             android:insetTop="0dp"
             android:insetBottom="0dp" />
 
@@ -431,7 +431,7 @@
                     android:layout_height="36dp"
                     android:text="تنظيف المكتمل"
                     android:textColor="@color/text_muted"
-                    android:textSize="11.5sp"
+                    android:textSize="12.5sp"
                     app:backgroundTint="@color/bg_surface_2"
                     app:cornerRadius="8dp"
                     android:insetTop="0dp"
@@ -473,7 +473,7 @@
             android:textColor="@color/text_primary"
             android:textStyle="bold"
             app:backgroundTint="#FF3B5C"
-            app:cornerRadius="12dp"
+            app:cornerRadius="14dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:layout_marginEnd="4dp" />
@@ -487,7 +487,7 @@
             android:textColor="@color/text_muted"
             android:textStyle="bold"
             app:backgroundTint="@color/bg_surface_2"
-            app:cornerRadius="12dp"
+            app:cornerRadius="14dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:layout_marginStart="4dp" />

@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="launcher_bg">#FF3B5C</color>
-    <color name="bg_main">#0B0D12</color>
-    <color name="bg_surface">#141821</color>
-    <color name="bg_surface_2">#1C2230</color>
-    <color name="border_color">#252C3D</color>
-    <color name="text_primary">#F3F5F9</color>
-    <color name="text_muted">#8F9BB3</color>
+    <color name="launcher_bg">#0B7A5E</color>
+    <color name="color_accent">#57D9A8</color>
+    <color name="color_on_accent">#00382A</color>
+    <color name="bg_main">#0B1210</color>
+    <color name="bg_surface">#131C18</color>
+    <color name="bg_surface_2">#1D2A24</color>
+    <color name="border_color">#2A3A33</color>
+    <color name="text_primary">#E2E9E5</color>
+    <color name="text_muted">#BFC9C3</color>
+    <color name="ok_color">#63E2A8</color>
+    <color name="warn_color">#FFD37A</color>
+    <color name="err_color">#FFA79B</color>
+    <color name="info_color">#A8CBFF</color>
 </resources>
