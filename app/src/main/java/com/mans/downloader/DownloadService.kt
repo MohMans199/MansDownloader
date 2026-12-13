@@ -133,13 +133,24 @@ class DownloadService : Service() {
 
         try {
             Engine.ensure(this)
-            val req = Engine.request(this, task.url)
+            val finalUrl = UrlResolver.resolve(task.url)
+            if (finalUrl != task.url) Diag.add("start: اللينك اتحوّل من ${task.url} إلى $finalUrl")
+            val req = Engine.request(this, finalUrl)
             req.addOption("-o", File(dir, "%(title).80s.%(ext)s").absolutePath)
             req.addOption("--continue")
             req.addOption("--newline")
             req.addOption("--no-mtime")
             req.addOption("--retries", "5")
             req.addOption("--concurrent-fragments", "4")
+            val cookies = AppSettings.cookiesText.trim()
+            if (cookies.isNotEmpty()) {
+                val cookieFile = File(cacheDir, "cookies.txt")
+                runCatching { cookieFile.writeText(cookies) }
+                if (cookieFile.exists() && cookieFile.length() > 0) {
+                    req.addOption("--cookies", cookieFile.absolutePath)
+                    Diag.add("start: بستخدم الكوكيز المحفوظة (${cookieFile.length()} بايت)")
+                }
+            }
             val limit = AppSettings.speedLimit
             if (limit.isNotEmpty()) req.addOption("--limit-rate", limit)
             if (AppSettings.skipSponsor) req.addOption("--sponsorblock-remove", "sponsor,selfpromo,interaction")
@@ -250,6 +261,10 @@ class DownloadService : Service() {
             low.contains("unable to download") || low.contains("urlopen error") || low.contains("timed out") ->
                 "مشكلة في الشبكة. اتأكد من النت وجرّب تاني."
             low.contains("drm") -> "الفيديو محمي (DRM) ومش ينفع يتحمل."
+            low.contains("no video formats found") && (low.contains("facebook") || low.contains("fb")) ->
+                "فيسبوك محتاج تسجيل دخول — فعّل «كوكيز فيسبوك» من الإعدادات والصق كوكيز المتصفح، وبعدها جرّب تاني."
+            low.contains("no video formats found") ->
+                "مفيش صيغة فيديو متاحة في اللينك ده. جرّب تفتحه في المتصفح وتاخد اللينك المباشر للفيديو."
             else -> "فشل التحميل: " + m.take(160)
         }
         return if (raw.isNullOrEmpty() || base.contains(raw)) base else base + "\n(" + raw + ")"

@@ -33,6 +33,15 @@ class DiagnosticsActivity : AppCompatActivity() {
         }
         root.addView(head)
 
+        val upd = TextView(this).apply {
+            textSize = 11f
+            setTextColor(Color.parseColor("#7BD88F"))
+            setTextIsSelectable(true)
+        }
+        root.addView(upd)
+        upd.text = Diag.tail(250).lines().filter { it.contains("update:") }.takeLast(8)
+            .joinToString("\n").ifBlank { "update: لسه مفيش فحص تحديث" }
+
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(btn("تحديث") { reload() })
         actions.addView(btn("مشاركة") { share() })

@@ -12,6 +12,8 @@ object AppSettings {
     private const val KEY_NOTIFS = "notifications_enabled"
     private const val KEY_SPONSOR = "skip_sponsor"
     private const val KEY_SUBS = "download_subs"
+    private const val KEY_UPDATE_SOURCE = "update_source"
+    private const val KEY_COOKIES = "cookies_text"
 
     private lateinit var prefs: SharedPreferences
 
@@ -43,6 +45,16 @@ object AppSettings {
     var skipSponsor: Boolean
         get() = prefs.getBoolean(KEY_SPONSOR, true)
         set(v) = prefs.edit().putBoolean(KEY_SPONSOR, v).apply()
+
+    /** مصدر تحديث بديل: لينك APK مباشر. فاضي = جيت هاب. */
+    var updateSource: String
+        get() = prefs.getString(KEY_UPDATE_SOURCE, "") ?: ""
+        set(v) = prefs.edit().putString(KEY_UPDATE_SOURCE, v.trim()).apply()
+
+    /** كوكيز بصيغة Netscape — بتتخزن على الجهاز بس. */
+    var cookiesText: String
+        get() = prefs.getString(KEY_COOKIES, "") ?: ""
+        set(v) = prefs.edit().putString(KEY_COOKIES, v).apply()
 
     var downloadSubs: Boolean
         get() = prefs.getBoolean(KEY_SUBS, false)

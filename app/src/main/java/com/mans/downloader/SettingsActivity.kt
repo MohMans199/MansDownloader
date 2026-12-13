@@ -73,6 +73,17 @@ class SettingsActivity : AppCompatActivity() {
         }
         root.addView(folder)
 
+        // مصدر التحديث البديل
+        root.addView(label("مصدر التحديث (لينك APK مباشر — سيبها فاضية لجيت هاب)", 13f, muted, false, top = 20))
+        val updateSrc = EditText(this).apply {
+            setText(AppSettings.updateSource)
+            hint = "https://example.com/MansDownloader.apk"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor(muted))
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        root.addView(updateSrc)
+
         // مفاتيح
         val notif = Switch(this).apply {
             text = "إظهار إشعار التحميل"
@@ -96,6 +107,26 @@ class SettingsActivity : AppCompatActivity() {
         }
         root.addView(subs)
 
+        // كوكيز المواقع اللي بتطلب دخول (فيسبوك/إنستجرام)
+        root.addView(label("كوكيز فيسبوك (اختياري) — الصق كوكيز المتصفح بصيغة Netscape", 13f, muted, false, top = 22))
+        val cookiesBox = EditText(this).apply {
+            setText(AppSettings.cookiesText)
+            hint = "# Netscape HTTP Cookie File"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor(muted))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 3
+        }
+        root.addView(cookiesBox)
+        root.addView(label("بتتخزن على الجهاز بس، ومش بتتبعت لأي مكان.", 11f, muted, false))
+        root.addView(button("استيراد ملف كوكيز", "#2E4053") {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+            runCatching { startActivityForResult(intent, 21) }
+        })
+
         root.addView(button("حفظ", accent) {
             AppSettings.maxParallel = seek.progress + 1
             AppSettings.speedLimit = speed.text.toString().trim()
@@ -103,6 +134,8 @@ class SettingsActivity : AppCompatActivity() {
             AppSettings.notificationsEnabled = notif.isChecked
             AppSettings.skipSponsor = sponsor.isChecked
             AppSettings.downloadSubs = subs.isChecked
+            AppSettings.updateSource = updateSrc.text.toString().trim()
+            AppSettings.cookiesText = cookiesBox.text.toString()
             Toast.makeText(this, "اتحفظت الإعدادات", Toast.LENGTH_SHORT).show()
             finish()
         })
@@ -111,9 +144,36 @@ class SettingsActivity : AppCompatActivity() {
             startActivity(Intent(this, DiagnosticsActivity::class.java))
         })
 
-        root.addView(label("الإصدار ${BuildConfig.VERSION_NAME}", 12f, muted, false, top = 24))
+        root.addView(label("الإصدار ${BuildConfig.VERSION_NAME}", 13f, "#FFFFFF", true, top = 24))
+        root.addView(button("فحص التحديثات", accent) {
+            UpdateFlow.check(this, manual = true)
+        })
+        root.addView(button("تحديث محرك yt-dlp", "#2E4053") {
+            Toast.makeText(this, "بحدّث المحرك…", Toast.LENGTH_SHORT).show()
+            Thread {
+                val msg = runCatching { Engine.updateEngine(applicationContext) }
+                    .getOrElse { "فشل: ${it.message}" }
+                runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+            }.start()
+        })
 
         setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 21 && resultCode == RESULT_OK && data?.data != null) {
+            val txt = runCatching {
+                contentResolver.openInputStream(data.data!!)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()
+            if (txt.isNullOrBlank()) {
+                Toast.makeText(this, "مقدرتش أقرا الملف", Toast.LENGTH_SHORT).show()
+            } else {
+                AppSettings.cookiesText = txt
+                Toast.makeText(this, "اتقرأ ملف الكوكيز (${txt.length} حرف) — دوس حفظ", Toast.LENGTH_LONG).show()
+                recreate()
+            }
+        }
     }
 
     private fun label(t: String, size: Float, color: String, bold: Boolean, top: Int = 0): TextView =

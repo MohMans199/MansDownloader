@@ -29,7 +29,14 @@
                 android:text="Mans Downloader"
                 android:textColor="#FFFFFF"
                 android:textSize="19sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:ellipsize="end"
+                app:autoSizeTextType="uniform"
+                app:autoSizeMinTextSize="10sp"
+                app:autoSizeMaxTextSize="19sp"
+                app:autoSizeStepGranularity="1sp" />
 
             <TextView
                 android:id="@+id/engineStatusText"
@@ -41,32 +48,9 @@
                 android:layout_marginTop="2dp" />
         </LinearLayout>
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnUpdateEngine"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:text="تحديث"
-            android:textColor="#5DADE2"
-            android:textSize="11.5sp"
-            app:strokeColor="#2E4053"
-            app:cornerRadius="10dp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp" />
+        
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnAppUpdate"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:layout_marginStart="6dp"
-            android:text="v1.2.0"
-            android:textColor="#7BD88F"
-            android:textSize="11.5sp"
-            app:strokeColor="#2E4053"
-            app:cornerRadius="10dp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp" />
+        
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnSettings"
             style="@style/Widget.MaterialComponents.Button.OutlinedButton"

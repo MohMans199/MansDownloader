@@ -2,6 +2,7 @@ package com.mans.downloader
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -13,24 +14,30 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * تحديث التطبيق من داخل التطبيق عبر GitHub Releases.
- * يقرأ آخر إصدار منشور، يقارن رقم الإصدار مع النسخة المثبتة،
- * ويحمّل ملف الـAPK ثم يفتح شاشة التثبيت في أندرويد.
+ * تحديث التطبيق من جوه التطبيق.
+ * - المصدر الافتراضي: GitHub Releases (api.github.com/repos/MohMans199/MansDownloader/releases/latest)
+ * - مصدر بديل اختياري من الإعدادات: أي لينك APK مباشر (لو جيت هاب محجوب).
+ * كل خطوة بتتسجل في Diag عشان تظهر في شاشة التشخيص لو حصل فشل.
  */
 object AppUpdater {
 
     private const val API_URL = "https://api.github.com/repos/MohMans199/MansDownloader/releases/latest"
     private const val USER_AGENT = "MansDownloader-Android"
+    private const val MAX_REDIRECTS = 6
 
     data class ReleaseInfo(
         val version: String,
+        val versionCode: Int,
         val apkUrl: String,
         val sizeBytes: Long,
         val notes: String,
-        val pageUrl: String
+        val pageUrl: String,
+        val source: String
     )
 
     fun currentVersion(): String = BuildConfig.VERSION_NAME
+
+    fun currentVersionCode(): Int = BuildConfig.VERSION_CODE
 
     /** يقارن نسختين مثل 1.10.2 و 1.9.9 — يرجع true لو a أحدث من b */
     fun isNewer(a: String, b: String): Boolean {
@@ -47,23 +54,40 @@ object AppUpdater {
         return false
     }
 
+    /** يقرأ آخر إصدار منشور على GitHub. أي فشل بيتسجل في Diag مع السبب. */
     fun fetchLatest(): ReleaseInfo? {
-        val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15000
-            readTimeout = 15000
-            requestMethod = "GET"
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", USER_AGENT)
+        Diag.add("update: GET $API_URL")
+        val conn = try {
+            URL(API_URL).openConnection() as HttpURLConnection
+        } catch (t: Throwable) {
+            Diag.add("update: فشل فتح الاتصال — ${t.message}")
+            return null
         }
         try {
-            if (conn.responseCode != 200) return null
+            conn.connectTimeout = 15000
+            conn.readTimeout = 15000
+            conn.requestMethod = "GET"
+            conn.setRequestProperty("Accept", "application/vnd.github+json")
+            conn.setRequestProperty("User-Agent", USER_AGENT)
+            val code = conn.responseCode
+            Diag.add("update: رد جيت هاب HTTP $code")
+            if (code != 200) {
+                Diag.add("update: فشل — السيرفر رد $code (ممكن حجب أو حدود استخدام)")
+                return null
+            }
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val json = JSONObject(body)
             val tag = json.optString("tag_name", "").trim()
-            if (tag.isEmpty()) return null
+            if (tag.isEmpty()) {
+                Diag.add("update: فشل — مفيش tag_name في الرد")
+                return null
+            }
             val version = tag.removePrefix("v")
             val assets = json.optJSONArray("assets")
-                ?: return null
+            if (assets == null || assets.length() == 0) {
+                Diag.add("update: فشل — مفيش ملفات (assets) في الإصدار $version")
+                return null
+            }
             var apkUrl = ""
             var size = 0L
             for (i in 0 until assets.length()) {
@@ -75,38 +99,109 @@ object AppUpdater {
                     break
                 }
             }
-            if (apkUrl.isEmpty()) return null
+            if (apkUrl.isEmpty()) {
+                Diag.add("update: فشل — مفيش asset بامتداد .apk")
+                return null
+            }
+            Diag.add("update: آخر إصدار $version — لينك الملف: $apkUrl")
             return ReleaseInfo(
                 version = version,
+                versionCode = 0,
                 apkUrl = apkUrl,
                 sizeBytes = size,
                 notes = json.optString("body", ""),
-                pageUrl = json.optString("html_url", "")
+                pageUrl = json.optString("html_url", ""),
+                source = "github"
             )
-        } catch (e: Exception) {
+        } catch (t: Throwable) {
+            Diag.add("update: فشل — ${t.javaClass.simpleName}: ${t.message}")
             return null
         } finally {
             conn.disconnect()
         }
     }
 
-    /** يحمّل الـAPK في مجلد الكاش ويرجع الملف، مع نسبة تقدم 0..100 */
+    /**
+     * مصدر بديل: لينك APK مباشر من الإعدادات.
+     * بينزّل الملف ويقرا رقم الإصدار من الـAPK نفسه (PackageManager).
+     */
+    fun fetchFromCustomSource(context: Context, url: String): ReleaseInfo? {
+        Diag.add("update: مصدر بديل من الإعدادات — $url")
+        val file = try {
+            downloadApk(context, ReleaseInfo("custom", 0, url, 0, "", url, "custom")) { }
+        } catch (t: Throwable) {
+            Diag.add("update: فشل تنزيل المصدر البديل — ${t.message}")
+            return null
+        }
+        val pm = context.packageManager
+        val info = if (Build.VERSION.SDK_INT >= 33) {
+            pm.getPackageArchiveInfo(file.absolutePath, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageArchiveInfo(file.absolutePath, 0)
+        }
+        if (info == null) {
+            Diag.add("update: فشل — الملف اللي نزل مش APK صالح")
+            return null
+        }
+        if (info.packageName != context.packageName) {
+            Diag.add("update: فشل — الـAPK بتاع حزمة تانية: ${info.packageName}")
+            return null
+        }
+        val vName = info.versionName ?: "0"
+        val vCode = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else info.versionCode
+        Diag.add("update: المصدر البديل فيه إصدار $vName ($vCode) — المثبت ${currentVersion()} (${currentVersionCode()})")
+        return ReleaseInfo(
+            version = vName,
+            versionCode = vCode,
+            apkUrl = url,
+            sizeBytes = file.length(),
+            notes = "تحديث من المصدر البديل في الإعدادات",
+            pageUrl = url,
+            source = "custom"
+        )
+    }
+
+    /** يحمّل الـAPK مع متابعة الـredirect يدويًا (جيت هاب بيحوّل لـobjects.githubusercontent.com). */
     fun downloadApk(context: Context, info: ReleaseInfo, onProgress: (Int) -> Unit): File {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val outFile = File(dir, "MansDownloader-${info.version}.apk")
+        val safeName = "MansDownloader-${info.version.replace(Regex("[^A-Za-z0-9._-]"), "_")}.apk"
+        val outFile = File(dir, safeName)
         if (outFile.exists()) outFile.delete()
-        val conn = (URL(info.apkUrl).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 20000
-            readTimeout = 20000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", USER_AGENT)
+
+        var currentUrl = info.apkUrl
+        var hops = 0
+        var conn: HttpURLConnection? = null
+        while (hops <= MAX_REDIRECTS) {
+            val c = URL(currentUrl).openConnection() as HttpURLConnection
+            c.connectTimeout = 20000
+            c.readTimeout = 20000
+            c.instanceFollowRedirects = false
+            c.setRequestProperty("User-Agent", USER_AGENT)
+            val code = c.responseCode
+            val location = c.getHeaderField("Location")
+            if (code in 300..399 && !location.isNullOrBlank()) {
+                c.disconnect()
+                hops++
+                val next = if (location.startsWith("http")) location else URL(URL(currentUrl), location).toString()
+                Diag.add("update: redirect $code → $next")
+                currentUrl = next
+                continue
+            }
+            conn = c
+            break
         }
+        val c = conn ?: throw RuntimeException("redirects كتير")
         try {
-            if (conn.responseCode !in 200..299) throw RuntimeException("HTTP ${conn.responseCode}")
-            val total = conn.contentLengthLong.takeIf { it > 0 } ?: info.sizeBytes
+            if (c.responseCode !in 200..299) {
+                Diag.add("update: تنزيل الملف فشل — HTTP ${c.responseCode} من $currentUrl")
+                throw RuntimeException("HTTP ${c.responseCode}")
+            }
+            Diag.add("update: تنزيل من $currentUrl (${c.contentLengthLong} بايت)")
+            val total = c.contentLengthLong.takeIf { it > 0 } ?: info.sizeBytes
             var done = 0L
             var lastPct = -1
-            conn.inputStream.use { input ->
+            c.inputStream.use { input ->
                 FileOutputStream(outFile).use { output ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
@@ -116,28 +211,29 @@ object AppUpdater {
                         done += read
                         if (total > 0) {
                             val pct = ((done * 100) / total).toInt().coerceIn(0, 100)
-                            if (pct != lastPct) {
-                                lastPct = pct
-                                onProgress(pct)
-                            }
+                            if (pct != lastPct) { lastPct = pct; onProgress(pct) }
                         }
                     }
                     output.flush()
                 }
             }
             if (total > 0 && outFile.length() < total * 9 / 10) {
+                Diag.add("update: الملف ناقص (${outFile.length()} من $total)")
                 throw RuntimeException("ملف ناقص")
             }
+            Diag.add("update: التنزيل خلص — ${outFile.length()} بايت")
             return outFile
         } finally {
-            conn.disconnect()
+            c.disconnect()
         }
     }
 
     fun canInstallPackages(context: Context): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.packageManager.canRequestPackageInstalls()
         } else true
+        Diag.add("update: إذن تثبيت من مصدر غير معروف = $ok")
+        return ok
     }
 
     fun openInstallPermissionSettings(context: Context) {
@@ -145,7 +241,8 @@ object AppUpdater {
             val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
                 .setData(Uri.parse("package:${context.packageName}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
+            runCatching { context.startActivity(intent) }
+                .onFailure { Diag.add("update: مش قادر أفتح إعدادات التثبيت — ${it.message}") }
         }
     }
 
@@ -156,6 +253,7 @@ object AppUpdater {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+        Diag.add("update: فتح شاشة التثبيت لـ ${apk.name}")
         context.startActivity(intent)
     }
 }

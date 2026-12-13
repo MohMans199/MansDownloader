@@ -88,15 +88,11 @@ class MainActivity : AppCompatActivity() {
         askNotificationPermission()
 
         val engineStatusText = findViewById<TextView>(R.id.engineStatusText)
-        val btnUpdateEngine = findViewById<MaterialButton>(R.id.btnUpdateEngine)
         val btnSettings = findViewById<MaterialButton>(R.id.btnSettings)
         btnSettings.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
-        val btnAppUpdate = findViewById<MaterialButton>(R.id.btnAppUpdate)
-        btnAppUpdate.text = "v" + BuildConfig.VERSION_NAME
-        btnAppUpdate.setOnClickListener { checkAppUpdate(manual = true) }
         scope.launch {
             delay(2500)
-            checkAppUpdate(manual = false)
+            UpdateFlow.check(this@MainActivity, manual = false)
         }
         urlInput = findViewById(R.id.urlInput)
         val platformBadge = findViewById<TextView>(R.id.platformBadge)
@@ -213,7 +209,9 @@ class MainActivity : AppCompatActivity() {
             scope.launch {
                 try {
                     val result = withContext(Dispatchers.IO) {
-                        val info = YoutubeDL.getInstance().getInfo(cleanUrl)
+                        val finalUrl = UrlResolver.resolve(cleanUrl)
+                        Diag.add("preview: $finalUrl")
+                        val info = YoutubeDL.getInstance().getInfo(finalUrl)
                         val bmp = info.thumbnail?.let { loadBitmapFromUrl(it) }
                         Triple(info, bmp, info.url)
                     }
@@ -268,26 +266,6 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 engineStatusText.text = "● خطأ في المحرك: ${e.message}"
                 engineStatusText.setTextColor(Color.parseColor("#E74C3C"))
-            }
-        }
-
-        // زر التحديث (تحديث محرك yt-dlp)
-        btnUpdateEngine.setOnClickListener {
-            if (!isEngineReady) return@setOnClickListener
-            btnUpdateEngine.isEnabled = false
-            btnUpdateEngine.text = "..."
-            scope.launch {
-                try {
-                    val status = withContext(Dispatchers.IO) {
-                        YoutubeDL.getInstance().updateYoutubeDL(application)
-                    }
-                    Toast.makeText(this@MainActivity, "تحديث المحرك: $status", Toast.LENGTH_SHORT).show()
-                } catch (e: Exception) {
-                    Toast.makeText(this@MainActivity, "فشل التحديث: ${e.message}", Toast.LENGTH_SHORT).show()
-                } finally {
-                    btnUpdateEngine.isEnabled = true
-                    btnUpdateEngine.text = "تحديث"
-                }
             }
         }
 
@@ -537,80 +515,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-
-    // ================= تحديث التطبيق من جوه التطبيق =================
-
-    private fun checkAppUpdate(manual: Boolean) {
-        if (manual) Toast.makeText(this, "بجيب آخر إصدار…", Toast.LENGTH_SHORT).show()
-        scope.launch {
-            val info = withContext(Dispatchers.IO) {
-                runCatching { AppUpdater.fetchLatest() }.getOrNull()
-            }
-            if (info == null) {
-                if (manual) {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "مش قادر أتأكد من التحديثات، اتأكد من الاتصال بالنت",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-                return@launch
-            }
-            val current = AppUpdater.currentVersion()
-            if (!AppUpdater.isNewer(info.version, current)) {
-                if (manual) {
-                    Toast.makeText(this@MainActivity, "أنت على أحدث إصدار ($current)", Toast.LENGTH_LONG).show()
-                }
-                return@launch
-            }
-            val sizeMb = if (info.sizeBytes > 0) "%.1f ميجا".format(info.sizeBytes / 1048576.0) else "غير معروف"
-            val msg = "الإصدار الجديد: ${info.version}\nالمقاس: $sizeMb\n\n${info.notes.take(400)}"
-            AlertDialog.Builder(this@MainActivity)
-                .setTitle("تحديث التطبيق متاح")
-                .setMessage(msg)
-                .setPositiveButton("تحميل وتثبيت") { _, _ -> startAppUpdate(info) }
-                .setNegativeButton("لاحقاً", null)
-                .show()
-        }
-    }
-
-    private fun startAppUpdate(info: AppUpdater.ReleaseInfo) {
-        if (!AppUpdater.canInstallPackages(this)) {
-            AlertDialog.Builder(this)
-                .setTitle("محتاج إذن التثبيت")
-                .setMessage("فعّل «السماح من هذا المصدر» لهذا التطبيق، وبعدها ارجع ودوس زر التحديث تاني.")
-                .setPositiveButton("فتح الإعدادات") { _, _ -> AppUpdater.openInstallPermissionSettings(this) }
-                .setNegativeButton("إلغاء", null)
-                .show()
-            return
-        }
-        val dlg = AlertDialog.Builder(this)
-            .setTitle("جاري تحميل التحديث")
-            .setMessage("0%")
-            .setCancelable(false)
-            .create()
-        dlg.show()
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    AppUpdater.downloadApk(this@MainActivity, info) { p ->
-                        runOnUiThread { dlg.setMessage("$p%") }
-                    }
-                }
-            }
-            dlg.dismiss()
-            result.onSuccess { file ->
-                Toast.makeText(this@MainActivity, "خلص التحميل، كمّل التثبيت", Toast.LENGTH_SHORT).show()
-                AppUpdater.installApk(this@MainActivity, file)
-            }.onFailure { e ->
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("التحميل فشل")
-                    .setMessage(e.message ?: "خطأ غير معروف")
-                    .setPositiveButton("حسناً", null)
-                    .show()
-            }
-        }
-    }
 
     override fun onDestroy() {
         super.onDestroy()
