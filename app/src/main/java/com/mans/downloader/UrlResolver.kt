@@ -33,11 +33,27 @@ object UrlResolver {
         return true
     }
 
+    /** نتأكد إن اللينك http/https ومش عنوان محلي أو شبكة داخلية قبل ما نعمل GET عليه. */
+    private fun isSafeTarget(u: String): Boolean {
+        val url = runCatching { URL(u) }.getOrNull() ?: return false
+        if (url.protocol != "http" && url.protocol != "https") return false
+        val h = url.host?.lowercase() ?: return false
+        if (h == "localhost" || h.endsWith(".local") || h.startsWith("[")) return false
+        if (h.matches(Regex("^(0|10|127|169\\.254)\\..*"))) return false
+        if (h.matches(Regex("^192\\.168\\..*"))) return false
+        if (h.matches(Regex("^172\\.(1[6-9]|2[0-9]|3[01])\\..*"))) return false
+        return true
+    }
+
     /** يتبع الـredirect (لحد ٦ خطوات) ويرجع اللينك النهائي، أو الأصلي لو فشل. */
     fun resolve(url: String): String {
         if (!needsResolve(url)) return url
         var current = url
         var hops = 0
+        if (!isSafeTarget(url)) {
+            Diag.add("resolve: اللينك مش http/https أو بيشاور على عنوان محلي — هستخدمه زي ما هو")
+            return url
+        }
         while (hops < 6) {
             var conn: HttpURLConnection? = null
             try {
@@ -53,6 +69,10 @@ object UrlResolver {
                 val location = conn.getHeaderField("Location")
                 if (code in 300..399 && !location.isNullOrBlank()) {
                     val next = if (location.startsWith("http")) location else URL(URL(current), location).toString()
+                    if (!isSafeTarget(next)) {
+                        Diag.add("resolve: التحويل راح لعنوان غير مسموح — هستخدم اللينك الأصلي")
+                        return url
+                    }
                     Diag.add("resolve: $code → $next")
                     current = next
                     hops++

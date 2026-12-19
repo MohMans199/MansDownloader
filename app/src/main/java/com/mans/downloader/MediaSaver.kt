@@ -25,11 +25,17 @@ object MediaSaver {
         return cleaned.ifEmpty { "video" }
     }
 
+    /** ينضّف اسم المجلد من أي حاجة تكسر المسار. */
+    fun sanitizeFolder(raw: String): String {
+        val cleaned = raw.replace(Regex("[\\\\/:*?\"<>|\u0000-\u001F]"), "_").trim().trim('.')
+        return cleaned.ifEmpty { "Mans Downloader" }.take(40)
+    }
+
     fun save(context: Context, source: File, audioOnly: Boolean, baseName: String = ""): Uri? {
         val ext = source.name.substringAfterLast('.', if (audioOnly) "m4a" else "mp4")
         val fileName = sanitize(baseName.ifBlank { source.nameWithoutExtension }) + "." + ext
         val mime = guessMime(fileName, audioOnly)
-        val folder = AppSettings.saveFolder
+        val folder = sanitizeFolder(AppSettings.saveFolder)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             // الفيديو يروح لمعرض الصور (Movies) والصوت لمكتبة الموسيقى (Music)
             val collection = if (audioOnly) MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
@@ -49,7 +55,12 @@ object MediaSaver {
                 outStream.use { out -> source.inputStream().use { it.copyTo(out) } }
                 values.clear()
                 values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                context.contentResolver.update(uri, values, null, null)
+                val updated = context.contentResolver.update(uri, values, null, null)
+                if (updated <= 0) {
+                    Diag.add("save: تحديث IS_PENDING فشل ($updated) — الملف مش هيتسجل في المعرض")
+                    runCatching { context.contentResolver.delete(uri, null, null) }
+                    return null
+                }
                 source.delete()
                 uri
             } catch (t: Throwable) {
@@ -62,7 +73,10 @@ object MediaSaver {
                     if (audioOnly) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES
                 ), folder
             )
-            if (!dir.exists()) dir.mkdirs()
+            if (!dir.exists() && !dir.mkdirs()) {
+                Diag.add("save: مقدرتش أعمل مجلد ${dir.absolutePath}")
+                return null
+            }
             val dest = File(dir, fileName)
             return try {
                 source.copyTo(dest, overwrite = true)

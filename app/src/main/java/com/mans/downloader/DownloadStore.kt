@@ -68,20 +68,28 @@ object DownloadStore {
     }
 
     private fun persist(force: Boolean) {
-        dirty = true
-        if (scheduled && !force) return
-        if (!scheduled) {
-            scheduled = true
-            writer.execute {
-                runCatching {
-                    Thread.sleep(700)
-                    var guard = 0
-                    while (dirty && guard < 20) { dirty = false; writeNow(); guard++ }
-                }
-                scheduled = false
+        synchronized(lock) {
+            dirty = true
+            if (scheduled) {
+                if (force) writer.execute { runCatching { writeNow() } }
+                return
             }
-        } else if (force) {
-            writer.execute { runCatching { writeNow() } }
+            scheduled = true
+        }
+        writer.execute {
+            runCatching {
+                Thread.sleep(700)
+                var guard = 0
+                while (guard < 20) {
+                    val needWrite = synchronized(lock) {
+                        if (dirty) { dirty = false; true } else { scheduled = false; false }
+                    }
+                    if (!needWrite) return@runCatching
+                    writeNow()
+                    guard++
+                }
+                synchronized(lock) { scheduled = false }
+            }
         }
     }
 
@@ -95,8 +103,10 @@ object DownloadStore {
         try {
             out = atomic!!.startWrite()
             out.write(bytes); out.flush(); atomic!!.finishWrite(out); out = null
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
             runCatching { if (out != null) atomic!!.failWrite(out) }
+            dirty = true
+            Diag.add("store: فشل حفظ الطابور — ${t.javaClass.simpleName}: ${t.message}")
         }
     }
 }
