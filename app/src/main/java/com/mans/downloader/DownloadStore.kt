@@ -90,53 +90,48 @@ object DownloadStore {
     private fun persist(force: Boolean) {
         synchronized(lock) {
             dirty = true
-            if (scheduled) {
-                if (force) writer.execute { runCatching { writeNow() } }
-                return
-            }
+            // فيه عامل حفظ شغال بالفعل — هيشوف dirty في الدور الجاي
+            if (scheduled) return
             scheduled = true
         }
         writer.execute {
-            runCatching {
+            try {
                 Thread.sleep(700)
-                var guard = 0
-                while (guard < 20) {
-                    val needWrite = synchronized(lock) {
-                        if (dirty) { dirty = false; true } else { scheduled = false; false }
-                    }
-                    if (!needWrite) return@runCatching
-                    writeNow()
-                    guard++
-                }
-                // وصلنا لحد المحاولات: لو لسه فيه تحديث مش مكتوب نجدول كتابة تانية بدل ما نضيّعه
-                val stillDirty = synchronized(lock) { if (dirty) true else { scheduled = false; false } }
-                if (stillDirty) {
-                    writer.execute {
-                        runCatching {
-                            synchronized(lock) { dirty = false }
-                            writeNow()
-                            synchronized(lock) { scheduled = false }
+                while (true) {
+                    val bytes = synchronized(lock) {
+                        if (!dirty) {
+                            scheduled = false
+                            return@execute
                         }
+                        dirty = false
+                        val arr = JSONArray()
+                        tasks.forEach { arr.put(it.toJson()) }
+                        arr.toString().toByteArray(Charsets.UTF_8)
+                    }
+                    try {
+                        writeBytes(bytes)
+                    } catch (t: Throwable) {
+                        synchronized(lock) { dirty = true; scheduled = false }
+                        Diag.add("store: فشل حفظ الطابور — ${t.javaClass.simpleName}: ${t.message}")
+                        return@execute
                     }
                 }
+            } catch (t: Throwable) {
+                synchronized(lock) { scheduled = false; dirty = true }
+                Diag.add("store worker: ${t.javaClass.simpleName}: ${t.message}")
             }
         }
     }
 
-    private fun writeNow() {
-        val bytes = synchronized(lock) {
-            val arr = JSONArray()
-            tasks.forEach { arr.put(it.toJson()) }
-            arr.toString().toByteArray(Charsets.UTF_8)
-        }
+    /** كتابة فعلية للملف؛ بترمي الاستثناء لو فشلت عشان العامل يعرف إنها فشلت. */
+    private fun writeBytes(bytes: ByteArray) {
         var out: java.io.FileOutputStream? = null
         try {
             out = atomic!!.startWrite()
             out.write(bytes); out.flush(); atomic!!.finishWrite(out); out = null
         } catch (t: Throwable) {
             runCatching { if (out != null) atomic!!.failWrite(out) }
-            dirty = true
-            Diag.add("store: فشل حفظ الطابور — ${t.javaClass.simpleName}: ${t.message}")
+            throw t
         }
     }
 }
