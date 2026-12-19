@@ -233,7 +233,7 @@ object AppUpdater {
                     output.flush()
                 }
             }
-            if (total > 0 && outFile.length() < total * 9 / 10) {
+            if (total > 0 && outFile.length() < total * 99 / 100) {
                 Diag.add("update: الملف ناقص (${outFile.length()} من $total)")
                 throw RuntimeException("ملف ناقص")
             }

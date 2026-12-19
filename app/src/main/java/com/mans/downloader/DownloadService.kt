@@ -116,6 +116,7 @@ class DownloadService : Service() {
     }
 
     /** بيشغّل لحد maxParallel تحميل في نفس الوقت. */
+    @Synchronized
     private fun pump() {
         if (AppSettings.wifiOnly && !isOnWifi()) {
             Diag.add("wifi-only: مستني شبكة واي فاي — التحميل متوقف مؤقتًا")
@@ -208,6 +209,8 @@ class DownloadService : Service() {
                 }
             } else {
                 req.addOption("--merge-output-format", task.format)
+                // --merge-output-format مش بيحوّل، بيدمج بس. remux بيغيّر الحاوية بدون إعادة ترميز.
+                if (Engine.ffmpegReady) req.addOption("--remux-video", task.format)
             }
 
             Diag.add("START ${task.url} | format=${task.selector} ext=${task.format} audio=${task.isAudio}")
@@ -229,8 +232,13 @@ class DownloadService : Service() {
             val persisted = DownloadStore.get(task.id)
             if (persisted?.state == TaskState.PAUSED) return
 
+            val mediaExt = setOf(
+                "mp4", "mkv", "webm", "mov", "m4a", "mp3", "opus", "flac", "wav", "ogg", "ts", "avi", "3gp", "m4v"
+            )
             val files = dir.listFiles()?.filter {
-                it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") && !it.name.endsWith(".temp")
+                it.isFile &&
+                    it.extension.lowercase() in mediaExt &&
+                    !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") && !it.name.endsWith(".temp")
             } ?: emptyList()
             if (files.isNotEmpty()) {
                 var saved = 0
@@ -275,6 +283,7 @@ class DownloadService : Service() {
             if (DownloadStore.get(task.id) != null) {
                 DownloadStore.update(task)
                 updateNotification(task)
+                if (task.state == TaskState.COMPLETED) notifyDone(task)
             }
             TaskBus.notifyChanged()
             active.remove(task.id)
@@ -455,6 +464,27 @@ class DownloadService : Service() {
         sec >= 3600 -> "${sec / 3600}س ${(sec % 3600) / 60}د"
         sec >= 60 -> "${sec / 60}د ${sec % 60}ث"
         else -> "${sec}ث"
+    }
+
+    /** إشعار منفصل بعد ما التحميل يخلص — عشان ما يتمسحش مع إغلاق خدمة المقدمة. */
+    private fun notifyDone(task: DownloadTask) {
+        if (!AppSettings.notificationsEnabled) return
+        try {
+            val mgr = getSystemService(NotificationManager::class.java)
+            val open = PendingIntent.getActivity(
+                this, task.id.hashCode(), Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val n = NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(task.title.take(48))
+                .setContentText(if (task.state == TaskState.COMPLETED) "تم التحميل ✓" else task.status.take(60))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .build()
+            mgr.notify(2000 + (task.id.hashCode() and 0x7FF), n)
+        } catch (_: Throwable) {}
     }
 
     private fun updateNotification(task: DownloadTask?) {

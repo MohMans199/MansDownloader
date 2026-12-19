@@ -54,24 +54,25 @@ class MainActivity : AppCompatActivity() {
     private val queueListener: () -> Unit = { runOnUiThread { updateQueueUI() } }
     private lateinit var adapter: DownloadsAdapter
 
-    private val videoQualities = listOf(
-        "أعلى جودة متاحة (Best)",
-        "2160p (4K)",
-        "1440p (2K)",
-        "1080p (Full HD)",
-        "720p (HD)",
-        "480p",
-        "360p",
-        "240p",
-        "144p"
+    private val videoQualityItems = listOf(
+        FormatPicker.Quality(FormatPicker.AUTO, "أفضل جودة متاحة (Best)"),
+        FormatPicker.Quality("h2160", "2160p (4K)"),
+        FormatPicker.Quality("h1440", "1440p (2K)"),
+        FormatPicker.Quality("h1080", "1080p (Full HD)"),
+        FormatPicker.Quality("h720", "720p (HD)"),
+        FormatPicker.Quality("h480", "480p"),
+        FormatPicker.Quality("h360", "360p"),
+        FormatPicker.Quality("h240", "240p"),
+        FormatPicker.Quality("h144", "144p")
     )
-    private val videoFormats = listOf("mp4", "mkv", "webm")
 
-    private val audioQualities = listOf(
-        "320 kbps (أعلى جودة)",
-        "192 kbps (متوسطة)",
-        "128 kbps (خفيفة)"
+    private val audioQualityItems = listOf(
+        FormatPicker.Quality("abr_320", "320 kbps (أعلى جودة)"),
+        FormatPicker.Quality("abr_192", "192 kbps (متوسطة)"),
+        FormatPicker.Quality("abr_128", "128 kbps (خفيفة)")
     )
+
+    private val videoFormats = listOf("mp4", "mkv", "webm")
     private val audioFormats = listOf("mp3", "m4a", "wav", "flac", "opus")
 
     private lateinit var urlInput: EditText
@@ -137,11 +138,11 @@ class MainActivity : AppCompatActivity() {
 
         pageHome = findViewById(R.id.pageHome)
         pageDownloads = findViewById(R.id.pageDownloads)
-        tabHome = findViewById(R.id.tabHome)
-        tabDownloads = findViewById(R.id.tabDownloads)
         downloadsHeader = findViewById(R.id.downloadsHeader)
         emptyQueueText = findViewById(R.id.emptyQueueText)
         downloadsRecycler = findViewById(R.id.downloadsRecycler)
+        tabHome = findViewById(R.id.tabHome)
+        tabDownloads = findViewById(R.id.tabDownloads)
 
         adapter = DownloadsAdapter(
             tasks,
@@ -153,7 +154,7 @@ class MainActivity : AppCompatActivity() {
         downloadsRecycler.layoutManager = LinearLayoutManager(this)
         downloadsRecycler.adapter = adapter
 
-        qualitySpinner.adapter = createDarkAdapter(videoQualities)
+        qualitySpinner.adapter = createPickerAdapter(videoQualityItems)
         formatSpinner.adapter = createDarkAdapter(videoFormats)
 
         btnModeVideo.setOnClickListener {
@@ -162,7 +163,7 @@ class MainActivity : AppCompatActivity() {
             btnModeVideo.setTextColor(Color.WHITE)
             btnModeAudio.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#1C2230"))
             btnModeAudio.setTextColor(Color.parseColor("#9AA5B8"))
-            qualitySpinner.adapter = createDarkAdapter(videoQualities)
+            qualitySpinner.adapter = createPickerAdapter(videoQualityItems)
             formatSpinner.adapter = createDarkAdapter(videoFormats)
         }
 
@@ -172,7 +173,7 @@ class MainActivity : AppCompatActivity() {
             btnModeAudio.setTextColor(Color.WHITE)
             btnModeVideo.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#1C2230"))
             btnModeVideo.setTextColor(Color.parseColor("#9AA5B8"))
-            qualitySpinner.adapter = createDarkAdapter(audioQualities)
+            qualitySpinner.adapter = createPickerAdapter(audioQualityItems)
             formatSpinner.adapter = createDarkAdapter(audioFormats)
         }
 
@@ -267,11 +268,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+
         tabHome.setOnClickListener { showTab(home = true) }
         tabDownloads.setOnClickListener { showTab(home = false) }
 
         btnClearFinished.setOnClickListener {
-            tasks.filter { it.state == TaskState.COMPLETED }.map { it.id }.forEach { DownloadStore.remove(it) }
+            tasks.filter { it.state == TaskState.COMPLETED || it.state == TaskState.ERROR }.map { it.id }.forEach { DownloadStore.remove(it) }
             updateQueueUI()
         }
 
@@ -361,14 +363,24 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** محدد -f من مفتاح الجودة، لما المستخدم يختار قبل ما يعمل معاينة. */
+    private fun selectorForKey(key: String?, audio: Boolean): String {
+        if (audio) return "bestaudio/best"
+        val k = key ?: FormatPicker.AUTO
+        if (k == FormatPicker.AUTO) return if (Engine.ffmpegReady) "bv*+ba/b" else "b"
+        val h = k.removePrefix("h").toIntOrNull()
+            ?: return if (Engine.ffmpegReady) "bv*+ba/b" else "b"
+        return if (Engine.ffmpegReady) "bv*[height<=$h]+ba/b[height<=$h]" else "b[height<=$h]"
+    }
+
     private fun enqueueAll(urls: List<String>, playlist: Boolean = false) {
         val q = qualitySpinner.selectedItem as? FormatPicker.Quality
         val ext = (formatSpinner.selectedItem as? String)
             ?: if (isAudioMode) "m4a" else "mp4"
         val choice = picker?.resolve(if (isAudioMode) 1 else 0, q?.key ?: FormatPicker.AUTO, ext)
             ?: FormatPicker.Choice(
-                if (isAudioMode) "bestaudio/best" else "bv*+ba/b",
-                ext, isAudioMode, "أفضل جودة"
+                selectorForKey(q?.key, isAudioMode),
+                ext, isAudioMode, q?.label ?: "أفضل جودة"
             )
         urls.forEach { link ->
             val task = DownloadTask(
@@ -619,38 +631,6 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateQueueUI()
-    }
-
-    private fun saveFileToDownloads(sourceFile: File): Uri? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, sourceFile.name)
-                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/MansDownloader")
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
-            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            if (uri != null) {
-                contentResolver.openOutputStream(uri)?.use { out ->
-                    FileInputStream(sourceFile).use { input -> input.copyTo(out) }
-                }
-                values.clear()
-                values.put(MediaStore.Downloads.IS_PENDING, 0)
-                contentResolver.update(uri, values, null, null)
-            }
-            sourceFile.delete()
-            uri
-        } else {
-            val destDir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "MansDownloader"
-            )
-            if (!destDir.exists()) destDir.mkdirs()
-            val destFile = File(destDir, sourceFile.name)
-            sourceFile.copyTo(destFile, overwrite = true)
-            sourceFile.delete()
-            MediaScannerConnection.scanFile(this, arrayOf(destFile.absolutePath), null, null)
-            Uri.fromFile(destFile)
-        }
     }
 
     private fun createPickerAdapter(items: List<FormatPicker.Quality>): ArrayAdapter<FormatPicker.Quality> {

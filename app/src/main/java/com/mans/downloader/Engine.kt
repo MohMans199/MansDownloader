@@ -54,12 +54,25 @@ object Engine {
      * لو المستخدم عمل تحديث يدوي لنسخة أحدث، بيسيبه في حاله.
      * لازم يتنادى قبل YoutubeDL.init (اللي بينسخ الـraw لو الملف مش موجود).
      */
+    /** مقارنة إصدارات رقمية (2026.9.1 < 2026.12.6) بدل مقارنة نصية. */
+    fun compareVersions(a: String, b: String): Int {
+        fun parts(v: String) = v.trim().removePrefix("v").split(".", "-", "_")
+            .map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+        val pa = parts(a); val pb = parts(b)
+        for (i in 0 until maxOf(pa.size, pb.size)) {
+            val x = pa.getOrElse(i) { 0 }; val y = pb.getOrElse(i) { 0 }
+            if (x != y) return if (x > y) 1 else -1
+        }
+        return 0
+    }
+
     fun refreshBundled(context: Context) {
         try {
             val bin = engineFile(context)
             if (!bin.exists()) return
             val installed = cachedVersion(bin)
-            if (installed != null && installed >= BUNDLED_YTDLP) return
+            // نسيب المحرك لو سليم ونسخته >= المضمّنة (مقارنة رقمية)
+            if (installed != null && compareVersions(installed, BUNDLED_YTDLP) >= 0) return
             val gone = bin.delete()
             Diag.add("engine: رجّعت المحرك المضمّن $BUNDLED_YTDLP (كان ${installed ?: "تالف"}) delete=$gone")
         } catch (t: Throwable) { Diag.addError(t) }
