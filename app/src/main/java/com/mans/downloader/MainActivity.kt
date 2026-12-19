@@ -95,6 +95,7 @@ class MainActivity : AppCompatActivity() {
         AppSettings.init(applicationContext)
         DownloadStore.init(applicationContext)
         TaskBus.add(queueListener)
+        askStoragePermissionIfNeeded()
         askNotificationPermission()
 
         val engineStatusText = findViewById<TextView>(R.id.engineStatusText)
@@ -624,6 +625,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun cancelOrDeleteTask(task: DownloadTask) {
         DownloadService.command(this, DownloadService.ACTION_CANCEL, task.id)
+    }
+
+    /** أندرويد ٨ و٩ محتاجين صلاحية كتابة خارجية وقت التشغيل عشان الحفظ في المعرض ينجح. */
+    private fun askStoragePermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+            if (checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                runCatching {
+                    requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 8)
+                }
+            }
+        }
     }
 
     private fun askNotificationPermission() {
