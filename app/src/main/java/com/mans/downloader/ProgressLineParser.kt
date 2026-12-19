@@ -43,6 +43,26 @@ object ProgressLineParser {
         if (speed.isNotEmpty() && !speed.equals("Unknown", true)) task.speedText = speed
     }
 
+    /** سرعة التحميل بالبايت/ثانية من نص زي "2.1MiB/s". */
+    fun speedBytesPerSec(task: DownloadTask): Long {
+        val raw = task.speedText.trim()
+        if (raw.isEmpty() || raw.equals("Unknown", true)) return -1
+        return parseSizeToBytes(raw.removeSuffix("/s").removeSuffix("/"))
+    }
+
+    /** الوقت المتبقي بالثواني محسوب من (المتبقي ÷ السرعة) — أدق من رقم المحرك. */
+    fun etaSeconds(task: DownloadTask): Long {
+        val speed = speedBytesPerSec(task)
+        if (speed <= 0) return task.eta
+        val total = task.totalBytes
+        if (total <= 0) return task.eta
+        val done = if (task.downloadedBytes >= 0) task.downloadedBytes
+                   else (task.progress / 100.0 * total).roundToLong()
+        val left = total - done
+        if (left <= 0) return 0
+        return (left / speed).coerceAtLeast(1)
+    }
+
     fun formatBytes(bytes: Long): String {
         if (bytes < 0L) return "--"
         if (bytes < 1024L) return "$bytes B"

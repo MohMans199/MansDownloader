@@ -7,14 +7,14 @@
     android:background="@color/bg_main"
     android:layoutDirection="rtl">
 
-    <!-- الشريط العلوي -->
+    <!-- الشريط العلوي: العنوان + المحرك + الإعدادات -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingHorizontal="18dp"
-        android:paddingVertical="14dp"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp"
         android:background="@color/bg_surface">
 
         <LinearLayout
@@ -43,27 +43,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="● جاري تجهيز المحرك..."
-                android:textColor="#F39C12"
-                android:textSize="12.5sp"
+                android:textColor="@color/warn_color"
+                android:textSize="11.5sp"
                 android:layout_marginTop="2dp" />
         </LinearLayout>
 
-        
-
-        
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnSettings"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:layout_marginStart="6dp"
-            android:text="إعدادات"
-            android:textColor="@color/text_muted"
-            android:textSize="11sp"
-            app:strokeColor="@color/border_color"
-            app:cornerRadius="14dp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp" />
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnTheme"
             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
@@ -77,419 +61,314 @@
             android:insetTop="0dp"
             android:insetBottom="0dp" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSettings"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:text="إعدادات"
+            android:textColor="@color/text_muted"
+            android:textSize="11sp"
+            app:strokeColor="@color/border_color"
+            app:cornerRadius="14dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp" />
     </LinearLayout>
 
-    <!-- المحتوى -->
-    <FrameLayout
+    <!-- شاشة واحدة: كل حاجة تحت بعض -->
+    <ScrollView
+        android:id="@+id/pageHome"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:clipToPadding="false">
 
-        <!-- 1. صفحة التحميل والمعاينة -->
-        <ScrollView
-            android:id="@+id/pageHome"
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:fillViewport="true">
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="14dp">
 
+            <!-- كارت الرابط -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:background="@color/bg_surface"
+                android:padding="12dp">
 
-                <!-- كارت الرابط -->
-                <com.google.android.material.card.MaterialCardView
+                <TextView
+                    android:id="@+id/platformBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text=""
+                    android:textColor="@color/color_accent"
+                    android:textSize="11sp"
+                    android:layout_marginBottom="6dp" />
+
+                <EditText
+                    android:id="@+id/urlInput"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:cardBackgroundColor="@color/bg_surface"
-                    app:cardCornerRadius="20dp"
-                    app:strokeColor="@color/border_color"
-                    app:strokeWidth="1dp"
-                    android:layout_marginBottom="12dp">
+                    android:minHeight="48dp"
+                    android:maxLines="5"
+                    android:gravity="top|start"
+                    android:background="@color/bg_surface_2"
+                    android:hint="حط رابط أو أكتر (كل رابط في سطر) — يوتيوب، تيك توك، إنستجرام، فيسبوك، X..."
+                    android:textColor="@color/text_primary"
+                    android:textColorHint="@color/text_muted"
+                    android:textSize="13sp"
+                    android:padding="12dp"
+                    android:inputType="textUri|textMultiLine" />
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="14dp">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="8dp">
 
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical"
-                            android:layout_marginBottom="8dp">
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnPaste"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:text="لصق"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp"
+                        app:backgroundTint="@color/bg_surface_2"
+                        app:cornerRadius="14dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp" />
 
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="رابط الفيديو"
-                                android:textColor="@color/text_primary"
-                                android:textSize="14sp"
-                                android:textStyle="bold" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnPreview"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:text="معاينة"
+                        android:textColor="@color/color_on_accent"
+                        android:textSize="12sp"
+                        app:backgroundTint="@color/color_accent"
+                        app:cornerRadius="14dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp" />
 
-                            <TextView
-                                android:id="@+id/platformBadge"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:paddingHorizontal="10dp"
-                                android:paddingVertical="3dp"
-                                android:textColor="@color/text_primary"
-                                android:textSize="11sp"
-                                android:textStyle="bold"
-                                android:visibility="gone" />
-                        </LinearLayout>
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnClear"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:text="مسح"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp"
+                        app:backgroundTint="@color/bg_surface_2"
+                        app:cornerRadius="14dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp" />
+                </LinearLayout>
 
-                        <EditText
-                            android:id="@+id/urlInput"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:minHeight="46dp"
-                            android:maxLines="5"
-                            android:gravity="top|start"
-                            android:background="@color/bg_surface_2"
-                            android:hint="حط رابط أو أكتر (كل رابط في سطر) — يوتيوب، تيك توك، إنستجرام، فيسبوك، X..."
-                            android:textColor="@color/text_primary"
-                            android:textColorHint="@color/text_muted"
-                            android:textSize="14sp"
-                            android:padding="12dp"
-                            android:inputType="textUri|textMultiLine" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:layout_marginTop="10dp">
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnPaste"
-                                android:layout_width="0dp"
-                                android:layout_height="38dp"
-                                android:layout_weight="1"
-                                android:text="📋 لصق"
-                                android:textColor="@color/text_primary"
-                                android:textSize="13sp"
-                                app:backgroundTint="@color/bg_surface_2"
-                                app:cornerRadius="14dp"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp"
-                                android:layout_marginEnd="6dp" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnPreview"
-                                android:layout_width="0dp"
-                                android:layout_height="38dp"
-                                android:layout_weight="1"
-                                android:text="🔍 معاينة"
-                                android:textColor="@color/text_primary"
-                                android:textSize="13sp"
-                                app:backgroundTint="#1F618D"
-                                app:cornerRadius="14dp"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp"
-                                android:layout_marginEnd="6dp" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnClear"
-                                android:layout_width="68dp"
-                                android:layout_height="38dp"
-                                android:text="مسح"
-                                android:textColor="@color/text_muted"
-                                android:textSize="13sp"
-                                app:backgroundTint="@color/bg_surface_2"
-                                app:cornerRadius="14dp"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp" />
-                        </LinearLayout>
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- كارت معاينة وتشغيل الفيديو -->
-                <com.google.android.material.card.MaterialCardView
+                <!-- كارت المعاينة -->
+                <LinearLayout
                     android:id="@+id/previewCard"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:cardBackgroundColor="@color/bg_surface"
-                    app:cardCornerRadius="20dp"
-                    app:strokeColor="@color/border_color"
-                    app:strokeWidth="1dp"
-                    android:layout_marginBottom="12dp"
-                    android:visibility="gone">
+                    android:orientation="vertical"
+                    android:visibility="gone"
+                    android:layout_marginTop="10dp">
 
-                    <LinearLayout
+                    <ImageView
+                        android:id="@+id/previewThumb"
+                        android:layout_width="match_parent"
+                        android:layout_height="170dp"
+                        android:scaleType="centerCrop"
+                        android:background="@color/bg_surface_2"
+                        android:contentDescription="معاينة" />
+
+                    <TextView
+                        android:id="@+id/previewTitle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="12dp">
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:maxLines="2"
+                        android:layout_marginTop="8dp" />
 
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical">
-
-                            <ImageView
-                                android:id="@+id/previewThumb"
-                                android:layout_width="110dp"
-                                android:layout_height="68dp"
-                                android:scaleType="centerCrop"
-                                android:background="@color/bg_surface_2"
-                                android:layout_marginEnd="12dp" />
-
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical">
-
-                                <TextView
-                                    android:id="@+id/previewTitle"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="14sp"
-                                    android:textStyle="bold"
-                                    android:maxLines="2"
-                                    android:ellipsize="end" />
-
-                                <TextView
-                                    android:id="@+id/previewMeta"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:textColor="@color/text_muted"
-                                    android:textSize="12.5sp"
-                                    android:layout_marginTop="4dp" />
-                            </LinearLayout>
-                        </LinearLayout>
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnPlayPreview"
-                            android:layout_width="match_parent"
-                            android:layout_height="38dp"
-                            android:text="▶ تشغيل المعاينة الآن"
-                            android:textColor="@color/text_primary"
-                            android:textSize="12.5sp"
-                            android:textStyle="bold"
-                            app:backgroundTint="#2ECC71"
-                            app:cornerRadius="14dp"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:layout_marginTop="10dp"
-                            android:visibility="gone" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- كارت الجودة والصيغة -->
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:cardBackgroundColor="@color/bg_surface"
-                    app:cardCornerRadius="20dp"
-                    app:strokeColor="@color/border_color"
-                    app:strokeWidth="1dp"
-                    android:layout_marginBottom="14dp">
-
-                    <LinearLayout
+                    <TextView
+                        android:id="@+id/previewMeta"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="14dp">
+                        android:textColor="@color/text_muted"
+                        android:textSize="11.5sp"
+                        android:layout_marginTop="2dp" />
 
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:layout_marginBottom="12dp">
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnModeVideo"
-                                android:layout_width="0dp"
-                                android:layout_height="42dp"
-                                android:layout_weight="1"
-                                android:text="🎬 فيديو"
-                                android:textColor="@color/text_primary"
-                                android:textStyle="bold"
-                                app:backgroundTint="#FF3B5C"
-                                app:cornerRadius="14dp"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp"
-                                android:layout_marginEnd="6dp" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnModeAudio"
-                                android:layout_width="0dp"
-                                android:layout_height="42dp"
-                                android:layout_weight="1"
-                                android:text="🎵 صوت (MP3)"
-                                android:textColor="@color/text_muted"
-                                android:textStyle="bold"
-                                app:backgroundTint="@color/bg_surface_2"
-                                app:cornerRadius="14dp"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp"
-                                android:layout_marginStart="6dp" />
-                        </LinearLayout>
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="الجودة:"
-                            android:textColor="@color/text_muted"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            android:layout_marginBottom="5dp" />
-
-                        <Spinner
-                            android:id="@+id/qualitySpinner"
-                            android:layout_width="match_parent"
-                            android:layout_height="44dp"
-                            android:background="@color/bg_surface_2"
-                            android:layout_marginBottom="10dp" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="الصيغة:"
-                            android:textColor="@color/text_muted"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            android:layout_marginBottom="5dp" />
-
-                        <Spinner
-                            android:id="@+id/formatSpinner"
-                            android:layout_width="match_parent"
-                            android:layout_height="44dp"
-                            android:background="@color/bg_surface_2" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnAdvanced"
-            style="@style/Widget.MaterialComponents.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="34dp"
-            android:text="⚙ خيارات متقدمة (قص / ترجمة / رعاية)"
-            android:textColor="@color/text_muted"
-            android:textSize="12.5sp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp" />
-
-        <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnStartDownload"
-                    android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:text="⬇️ ابدأ التحميل الآن"
-                    android:textColor="@color/text_primary"
-                    android:textSize="15.5sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="#FF3B5C"
-                    app:cornerRadius="14dp"
-                    android:enabled="false" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="تقدر تحمّل أكتر من فيديو في نفس الوقت • الحفظ في Downloads/MansDownloader"
-                    android:textColor="@color/text_muted"
-                    android:textSize="11sp"
-                    android:gravity="center"
-                    android:layout_marginTop="10dp" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnPlayPreview"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:layout_marginTop="8dp"
+                        android:text="▶ تشغيل المعاينة"
+                        android:textColor="@color/color_on_accent"
+                        android:textSize="11.5sp"
+                        android:visibility="gone"
+                        app:backgroundTint="@color/color_accent"
+                        app:cornerRadius="14dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp" />
+                </LinearLayout>
             </LinearLayout>
-        </ScrollView>
 
-        <!-- 2. صفحة قائمة التحميلات -->
-        <LinearLayout
-            android:id="@+id/pageDownloads"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:padding="16dp"
-            android:visibility="gone">
-
+            <!-- كارت النوع والجودة -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:layout_marginBottom="12dp">
+                android:orientation="vertical"
+                android:background="@color/bg_surface"
+                android:padding="12dp"
+                android:layout_marginTop="10dp">
 
-                <TextView
-                    android:id="@+id/downloadsHeader"
-                    android:layout_width="0dp"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="قائمة التحميلات (0)"
-                    android:textColor="@color/text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnModeVideo"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:text="فيديو"
+                        android:textColor="@color/color_on_accent"
+                        android:textSize="12.5sp"
+                        app:backgroundTint="@color/color_accent"
+                        app:cornerRadius="14dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnModeAudio"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:text="صوت"
+                        android:textColor="@color/text_muted"
+                        android:textSize="12.5sp"
+                        app:backgroundTint="@color/bg_surface_2"
+                        app:cornerRadius="14dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="8dp">
+
+                    <Spinner
+                        android:id="@+id/qualitySpinner"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_weight="1.4"
+                        android:background="@color/bg_surface_2"
+                        android:paddingHorizontal="10dp" />
+
+                    <Spinner
+                        android:id="@+id/formatSpinner"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:background="@color/bg_surface_2"
+                        android:paddingHorizontal="10dp" />
+                </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnClearFinished"
+                    android:id="@+id/btnAdvanced"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
-                    android:text="تنظيف المكتمل"
+                    android:layout_height="34dp"
+                    android:text="⚙ خيارات متقدمة (قص / ترجمة / رعاية)"
                     android:textColor="@color/text_muted"
-                    android:textSize="12.5sp"
-                    app:backgroundTint="@color/bg_surface_2"
-                    app:cornerRadius="8dp"
+                    android:textSize="11.5sp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp" />
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/emptyQueueText"
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnStartDownload"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:text="مفيش تحميلات حالياً.
-حط أي رابط من الصفحة الرئيسية أو ابعته بزر المشاركة (Share)."
-                android:textColor="@color/text_muted"
-                android:textSize="14sp"
-                android:gravity="center" />
+                android:layout_height="50dp"
+                android:layout_marginTop="10dp"
+                android:text="تحميل"
+                android:textColor="@color/color_on_accent"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                app:backgroundTint="@color/color_accent"
+                app:cornerRadius="15dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp" />
 
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/downloadsRecycler"
+            <!-- قائمة التحميلات في نفس الشاشة -->
+            <LinearLayout
+                android:id="@+id/pageDownloads"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:visibility="gone" />
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginTop="16dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="8dp">
+
+                    <TextView
+                        android:id="@+id/downloadsHeader"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="قائمة التحميلات (0)"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnClearFinished"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:text="تنظيف المنتهي"
+                        android:textColor="@color/text_muted"
+                        android:textSize="11.5sp"
+                        app:backgroundTint="@color/bg_surface_2"
+                        app:cornerRadius="12dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/emptyQueueText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingVertical="18dp"
+                    android:text="مفيش تحميلات لسه — حط رابط فوق أو ابعته بزر المشاركة."
+                    android:textColor="@color/text_muted"
+                    android:textSize="12.5sp"
+                    android:gravity="center" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/downloadsRecycler"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false"
+                    android:visibility="gone" />
+            </LinearLayout>
         </LinearLayout>
-    </FrameLayout>
-
-    <!-- شريط التنقل السفلي -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:orientation="horizontal"
-        android:background="@color/bg_surface"
-        android:padding="6dp">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/tabHome"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:text="🏠 التحميل"
-            android:textColor="@color/text_primary"
-            android:textStyle="bold"
-            app:backgroundTint="#FF3B5C"
-            app:cornerRadius="14dp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:layout_marginEnd="4dp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/tabDownloads"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:text="📥 التحميلات (0)"
-            android:textColor="@color/text_muted"
-            android:textStyle="bold"
-            app:backgroundTint="@color/bg_surface_2"
-            app:cornerRadius="14dp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:layout_marginStart="4dp" />
-    </LinearLayout>
+    </ScrollView>
 </LinearLayout>

@@ -76,10 +76,8 @@ class MainActivity : AppCompatActivity() {
     private val audioFormats = listOf("mp3", "m4a", "wav", "flac", "opus")
 
     private lateinit var urlInput: EditText
-    private lateinit var pageHome: View
+    private lateinit var pageHome: android.widget.ScrollView
     private lateinit var pageDownloads: View
-    private lateinit var tabHome: MaterialButton
-    private lateinit var tabDownloads: MaterialButton
     private lateinit var downloadsHeader: TextView
     private lateinit var emptyQueueText: TextView
     private lateinit var downloadsRecycler: RecyclerView
@@ -141,8 +139,6 @@ class MainActivity : AppCompatActivity() {
         downloadsHeader = findViewById(R.id.downloadsHeader)
         emptyQueueText = findViewById(R.id.emptyQueueText)
         downloadsRecycler = findViewById(R.id.downloadsRecycler)
-        tabHome = findViewById(R.id.tabHome)
-        tabDownloads = findViewById(R.id.tabDownloads)
 
         adapter = DownloadsAdapter(
             tasks,
@@ -268,9 +264,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-
-        tabHome.setOnClickListener { showTab(home = true) }
-        tabDownloads.setOnClickListener { showTab(home = false) }
 
         btnClearFinished.setOnClickListener {
             tasks.filter { it.state == TaskState.COMPLETED || it.state == TaskState.ERROR }.map { it.id }.forEach { DownloadStore.remove(it) }
@@ -519,32 +512,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showVideoPlayerDialog(uri: Uri, title: String) {
+        val playerView = androidx.media3.ui.PlayerView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 640)
+            setShowBuffering(androidx.media3.ui.PlayerView.SHOW_BUFFERING_ALWAYS)
+        }
+        val player = androidx.media3.exoplayer.ExoPlayer.Builder(this).build()
+        playerView.player = player
+        player.setMediaItem(androidx.media3.common.MediaItem.fromUri(uri))
+        player.prepare()
+        player.playWhenReady = true
+
         val container = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
-            setPadding(0, 12, 0, 12)
+            addView(playerView)
         }
-        val videoView = VideoView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                650
-            )
-        }
-        val controller = MediaController(this)
-        controller.setAnchorView(videoView)
-        videoView.setMediaController(controller)
-        videoView.setVideoURI(uri)
-        container.addView(videoView)
-
         val dialog = AlertDialog.Builder(this)
             .setTitle(title.take(45))
             .setView(container)
             .setNegativeButton("إغلاق") { d, _ ->
-                videoView.stopPlayback()
+                runCatching { player.release() }
                 d.dismiss()
             }
             .create()
-
-        dialog.setOnShowListener { videoView.start() }
+        dialog.setOnDismissListener { runCatching { player.release() } }
         dialog.show()
     }
 
@@ -566,34 +556,44 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** شاشة واحدة: مفيش تابات — showTab(false) بتنزل لقسم التحميلات بس. */
     private fun showTab(home: Boolean) {
-        pageHome.visibility = if (home) View.VISIBLE else View.GONE
-        pageDownloads.visibility = if (home) View.GONE else View.VISIBLE
-
-        tabHome.backgroundTintList = ColorStateList.valueOf(androidx.core.content.ContextCompat.getColor(this, if (home) R.color.color_accent else R.color.bg_surface_2))
-        tabHome.setTextColor(androidx.core.content.ContextCompat.getColor(this, if (home) R.color.color_on_accent else R.color.text_muted))
-
-        tabDownloads.backgroundTintList = ColorStateList.valueOf(androidx.core.content.ContextCompat.getColor(this, if (!home) R.color.color_accent else R.color.bg_surface_2))
-        tabDownloads.setTextColor(androidx.core.content.ContextCompat.getColor(this, if (!home) R.color.color_on_accent else R.color.text_muted))
+        if (home) return
+        pageDownloads.post {
+            runCatching { pageHome.smoothScrollTo(0, pageDownloads.top) }
+        }
     }
 
     private fun updateQueueUI() {
         val activeCount = tasks.count { it.state == TaskState.DOWNLOADING || it.state == TaskState.PAUSED }
-        tabDownloads.text = "📥 التحميلات ($activeCount)"
-        downloadsHeader.text = "قائمة التحميلات (${tasks.size})"
+        downloadsHeader.text = "قائمة التحميلات (${tasks.size})" +
+            if (activeCount > 0) " — شغال $activeCount" else ""
         emptyQueueText.visibility = if (tasks.isEmpty()) View.VISIBLE else View.GONE
         downloadsRecycler.visibility = if (tasks.isEmpty()) View.GONE else View.VISIBLE
         adapter.notifyDataSetChanged()
     }
 
-    /** يبني قوائم الجودة والصيغة من الصيغ اللي المحرك رجّعها فعلًا للرابط ده. */
+    /** يبني قوائم الجودة والصيغة من الصيغ اللي المحرك رجّعها فعلًا، وبيحافظ على اختيار المستخدم. */
     private fun refreshFormatSpinners() {
         val p = picker ?: return
         val kind = if (isAudioMode) 1 else 0
         val qualities = p.qualities(kind)
+        if (qualities.isEmpty()) return
+        val wanted = (qualitySpinner.selectedItem as? FormatPicker.Quality)?.key
         qualitySpinner.adapter = createPickerAdapter(qualities)
-        val first = qualities.firstOrNull()?.key ?: FormatPicker.AUTO
-        formatSpinner.adapter = createDarkAdapter(p.extensions(kind, first))
+        val chosen = qualities.firstOrNull { it.key == wanted }
+            ?: closestQuality(qualities, wanted)
+            ?: qualities.first()
+        val idx = qualities.indexOf(chosen)
+        if (idx >= 0) qualitySpinner.setSelection(idx)
+        if (wanted != null && wanted != chosen.key && wanted != FormatPicker.AUTO) {
+            Toast.makeText(
+                this,
+                "الفيديو ده مافيهوش ${wanted.removePrefix("h")}p — أقرب متاح: ${chosen.label}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        formatSpinner.adapter = createDarkAdapter(p.extensions(kind, chosen.key))
         qualitySpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 val key = qualities.getOrNull(position)?.key ?: return
@@ -602,6 +602,16 @@ class MainActivity : AppCompatActivity() {
 
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
+    }
+
+    /** أقرب جودة متاحة لا تتجاوز المطلوب، وإلا أقل جودة متاحة. */
+    private fun closestQuality(list: List<FormatPicker.Quality>, wanted: String?): FormatPicker.Quality? {
+        val h = wanted?.removePrefix("h")?.toIntOrNull() ?: return null
+        val heights = list.mapNotNull { q ->
+            q.key.removePrefix("h").toIntOrNull()?.takeIf { it > 0 }?.let { it to q }
+        }
+        return heights.filter { it.first <= h }.maxByOrNull { it.first }?.second
+            ?: heights.minByOrNull { it.first }?.second
     }
 
     private fun pauseTask(task: DownloadTask) {

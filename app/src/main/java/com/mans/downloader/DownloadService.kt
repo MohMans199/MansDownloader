@@ -87,6 +87,23 @@ class DownloadService : Service() {
                     Diag.add("network: شبكة متاحة — بعيد المحاولة")
                     pump()
                 }
+
+                override fun onLost(network: android.net.Network) {
+                    Diag.add("network: الشبكة اتقطعت")
+                    if (!AppSettings.wifiOnly) return
+                    val wifi = isOnWifi()
+                    Diag.add("wifi-only: واي فاي=$wifi")
+                    if (!wifi) {
+                        active.toList().forEach { id ->
+                            val t = DownloadStore.get(id) ?: return@forEach
+                            t.state = TaskState.PAUSED
+                            t.status = "اتوقف: الواي فاي قطع (واي فاي فقط مفعّل)"
+                            DownloadStore.update(t)
+                            runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
+                            TaskBus.notifyChanged()
+                        }
+                    }
+                }
             })
         }
         pump()
@@ -105,7 +122,9 @@ class DownloadService : Service() {
         }
         when (action) {
             ACTION_START -> if (id != null) {
-                if (!queue.contains(id)) queue.addLast(id)
+                synchronized(queue) {
+                    if (!active.contains(id) && !queue.contains(id)) queue.addLast(id)
+                }
                 pump()
             }
             ACTION_PAUSE -> if (id != null) pause(id)
@@ -124,10 +143,12 @@ class DownloadService : Service() {
         }
         val limit = AppSettings.maxParallel
         while (active.size < limit) {
-            val nextId = queue.removeFirstOrNull() ?: break
+            val nextId = synchronized(queue) { queue.removeFirstOrNull() } ?: break
             val task = DownloadStore.get(nextId) ?: continue
-            if (task.state == TaskState.COMPLETED || task.state == TaskState.ERROR) continue
-            active.add(task.id)
+            if (task.state == TaskState.COMPLETED || task.state == TaskState.ERROR ||
+                task.state == TaskState.DOWNLOADING || active.contains(nextId)
+            ) continue
+            if (!active.add(nextId)) continue   // ضمان عدم تشغيل نفس المهمة مرتين
             scope.launch { runTask(task) }
         }
         if (active.isEmpty() && DownloadStore.activeCount() == 0) stopForegroundCompat()
@@ -137,6 +158,11 @@ class DownloadService : Service() {
         task.state = TaskState.DOWNLOADING
         task.error = null
         task.status = "جاري التجهيز..."
+        task.progress = 0
+        task.eta = -1
+        task.speedText = ""
+        task.downloadedBytes = -1
+        task.totalBytes = -1
         DownloadStore.update(task)
         TaskBus.notifyChanged()
         updateNotification(task)
@@ -150,8 +176,10 @@ class DownloadService : Service() {
             val finalUrl = UrlResolver.resolve(task.url)
             if (finalUrl != task.url) Diag.add("start: اللينك اتحوّل من ${task.url} إلى $finalUrl")
             val req = Engine.request(this, finalUrl, task.playlist)
-            // اسم ثابت للملف المؤقت عشان الرموز اللي في عنوان الفيديو متكسرش مسار FFmpeg
-            req.addOption("-o", File(dir, "media.%(ext)s").absolutePath)
+            // ملف واحد: اسم ثابت آمن. قائمة تشغيل: اسم فريد لكل عنصر (وإلا العناصر بتكتب فوق بعض)
+            val outTemplate = if (task.playlist) File(dir, "%(playlist_index)03d-%(id)s.%(ext)s")
+                              else File(dir, "media.%(ext)s")
+            req.addOption("-o", outTemplate.absolutePath)
             req.addOption("--continue")
             req.addOption("--newline")
             req.addOption("--no-mtime")
@@ -159,7 +187,8 @@ class DownloadService : Service() {
             req.addOption("--concurrent-fragments", "4")
             val cookies = AppSettings.cookiesText.trim()
             if (cookies.isNotEmpty()) {
-                val cookieFile = File(cacheDir, "cookies.txt")
+                // ملف كوكيز خاص بكل مهمة (مش ملف مشترك بين التحميلات المتوازية)
+                val cookieFile = File(dir, "cookies.txt")
                 runCatching { cookieFile.writeText(cookies) }
                 if (cookieFile.exists() && cookieFile.length() > 0) {
                     req.addOption("--cookies", cookieFile.absolutePath)
@@ -325,7 +354,8 @@ class DownloadService : Service() {
         val parts = mutableListOf("جاري التحميل: ${t.progress}%")
         ProgressLineParser.ratio(t)?.let { parts.add(it) }
         if (t.speedText.isNotEmpty()) parts.add(t.speedText)
-        if (t.eta > 0) parts.add("باقي " + formatEta(t.eta))
+        val eta = ProgressLineParser.etaSeconds(t)
+        if (eta > 0) parts.add("باقي " + formatEta(eta))
         return parts.joinToString(" • ")
     }
 
@@ -366,7 +396,7 @@ class DownloadService : Service() {
         if (active.contains(id)) {
             runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
         } else {
-            queue.remove(id)
+            synchronized(queue) { queue.remove(id) }
         }
         TaskBus.notifyChanged()
         updateNotification(t)
@@ -385,7 +415,7 @@ class DownloadService : Service() {
         t.error = null
         t.status = "في الانتظار..."
         DownloadStore.update(t)
-        if (!queue.contains(id)) queue.addLast(id)
+        synchronized(queue) { if (!queue.contains(id)) queue.addLast(id) }
         startForegroundSafe(buildNotification(t))
         TaskBus.notifyChanged()
         pump()
@@ -393,7 +423,7 @@ class DownloadService : Service() {
 
     private fun cancel(id: String) {
         val t = DownloadStore.get(id)
-        queue.remove(id)
+        synchronized(queue) { queue.remove(id) }
         // الإلغاء فوري: المهمة تتشال من القائمة على طول، والعملية تتقفل، والمؤقتات تتنضف
         runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
         DownloadStore.remove(id)
@@ -495,14 +525,18 @@ class DownloadService : Service() {
         } catch (_: Throwable) {}
     }
 
-    private fun startForegroundSafe(n: Notification) {
-        try {
+    private fun startForegroundSafe(n: Notification): Boolean {
+        return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(NOTIF_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             } else {
                 startForeground(NOTIF_ID, n)
             }
-        } catch (_: Throwable) {}
+            true
+        } catch (t: Throwable) {
+            Diag.add("service: فشل الدخول للوضع الأمامي — ${t.javaClass.simpleName}: ${t.message}")
+            false
+        }
     }
 
     private fun stopForegroundCompat() {

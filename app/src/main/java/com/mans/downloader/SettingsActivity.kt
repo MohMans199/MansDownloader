@@ -73,6 +73,15 @@ class SettingsActivity : AppCompatActivity() {
         }
         root.addView(cookiesBox)
         root.addView(label("بتتخزن على الجهاز بس، ومش بتتبعت لأي مكان.", 11f, R.color.text_muted, false))
+        root.addView(label(
+            "إزاي تجيب الكوكيز:\n" +
+                "١) على الكمبيوتر: نزّل إضافة «Get cookies.txt LOCALLY» في كروم/فايرفوكس.\n" +
+                "٢) افتح الموقع وانت مسجّل دخول، ودوس على الإضافة → Export.\n" +
+                "٣) هينزل ملف cookies.txt — انقله للموبايل واستورده بالزر تحت.\n" +
+                "٤) أو افتح الملف وانسخ محتواه والصقه في الخانة اللي فوق.\n" +
+                "الكوكيز بتموّت بعد فترة، فلو التحميل رجع يفشل جدّدها بنفس الطريقة.",
+            11.5f, R.color.text_muted, false, top = 6
+        ))
         root.addView(button("استيراد ملف كوكيز", R.color.bg_surface_2) {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)

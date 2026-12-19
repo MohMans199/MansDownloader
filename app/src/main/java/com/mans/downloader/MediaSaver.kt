@@ -31,14 +31,18 @@ object MediaSaver {
         val mime = guessMime(fileName, audioOnly)
         val folder = AppSettings.saveFolder
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // الفيديو يروح لمعرض الصور (Movies) والصوت لمكتبة الموسيقى (Music)
+            val collection = if (audioOnly) MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                             else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            val relative = if (audioOnly) "${Environment.DIRECTORY_MUSIC}/$folder"
+                           else "${Environment.DIRECTORY_MOVIES}/$folder"
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
                 put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$folder")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relative)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
-            val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: return null
+            val uri = context.contentResolver.insert(collection, values) ?: return null
             return try {
                 val outStream = context.contentResolver.openOutputStream(uri)
                     ?: throw java.io.IOException("MediaStore output stream is null")
@@ -54,7 +58,9 @@ object MediaSaver {
             }
         } else {
             val dir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), folder
+                Environment.getExternalStoragePublicDirectory(
+                    if (audioOnly) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES
+                ), folder
             )
             if (!dir.exists()) dir.mkdirs()
             val dest = File(dir, fileName)
