@@ -32,6 +32,7 @@ object DownloadStore {
     private val writer = Executors.newSingleThreadExecutor()
     @Volatile private var dirty = false
     @Volatile private var saveFailures = 0
+    @Volatile private var saveGeneration = 0
     @Volatile private var scheduled = false
 
     fun init(context: Context) {
@@ -111,17 +112,24 @@ object DownloadStore {
                     }
                     try {
                         writeBytes(bytes)
-                        saveFailures = 0
+                        synchronized(lock) { saveFailures = 0; saveGeneration++ }
                     } catch (t: Throwable) {
-                        synchronized(lock) { dirty = true; scheduled = false }
-                        saveFailures++
-                        Diag.add("store: فشل حفظ الطابور (محاولة $saveFailures) — ${t.javaClass.simpleName}: ${t.message}")
-                        // إعادة محاولة مؤجلة بعدد محدود بدل ما نضيّع آخر حالة
-                        if (saveFailures <= 5) {
-                            val delay = 5000L * saveFailures
+                        val (attempt, generation) = synchronized(lock) {
+                            dirty = true
+                            scheduled = false
+                            saveFailures++
+                            saveFailures to saveGeneration
+                        }
+                        Diag.add("store: فشل حفظ الطابور (محاولة $attempt) — ${t.javaClass.simpleName}: ${t.message}")
+                        // إعادة محاولة مؤجلة بعدد محدود، وبتتلغي لو حصل حفظ أحدث
+                        if (attempt <= 5) {
+                            val delay = 5000L * attempt
                             writer.execute {
                                 runCatching { Thread.sleep(delay) }
-                                persist(force = true)
+                                val stillNeeded = synchronized(lock) {
+                                    saveGeneration == generation && saveFailures == attempt
+                                }
+                                if (stillNeeded) persist(force = true)
                             }
                         } else {
                             Diag.add("store: فشل حفظ الطابور نهائيًا بعد ٥ محاولات — آخر حالة ممكن تكون مش محفوظة")
