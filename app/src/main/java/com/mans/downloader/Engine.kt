@@ -81,9 +81,19 @@ object Engine {
     @Volatile private var updating = false
 
     /** تحديث يدوي واحد في نفس الوقت، بعد التأكد إن المحرك مهيّأ. */
+    private val updateLock = Any()
+    @Volatile private var runningTasks = 0
+
+    /** الخدمة بتقول للمحرك إن فيه تحميل بدأ/خلص — عشان ما نحدّثش المحرك وسط التحميل. */
+    fun taskStarted() { synchronized(updateLock) { runningTasks++ } }
+    fun taskFinished() { synchronized(updateLock) { if (runningTasks > 0) runningTasks-- } }
+
     fun updateEngine(context: Context): String {
-        if (updating) return "في تحديث شغال بالفعل، استنى شوية"
-        updating = true
+        synchronized(updateLock) {
+            if (updating) return "في تحديث شغال بالفعل، استنى شوية"
+            if (runningTasks > 0) return "في تحميل شغال — استنى يخلص الأول وبعدين حدّث المحرك"
+            updating = true
+        }
         return try {
             ensure(context)
             val st = YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext)

@@ -44,6 +44,12 @@ android {
         buildConfig = true
     }
 
+    // في البناء على السيرفر (GitHub Actions) لازم مفتاح التوقيع يكون موجود، وإلا البناء يفشل
+    // بدل ما ننشر نسخة غير موقعة بالغلط.
+    if (System.getenv("CI") != null && !hasKeystore) {
+        throw GradleException("مفتاح التوقيع مش موجود في بيئة البناء (MANS_KEYSTORE) — مش هينفع ننشر نسخة غير موقعة.")
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

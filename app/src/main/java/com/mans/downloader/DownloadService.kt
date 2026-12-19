@@ -56,6 +56,10 @@ class DownloadService : Service() {
     private val queue = ArrayDeque<String>()
     private val active = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     @Volatile private var lastNotifUpdate = 0L
+    @Volatile private var foregroundReady = false
+    private val resumePending = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    private fun activeSnapshot(): List<String> = synchronized(active) { active.toList() }
 
     override fun onCreate() {
         super.onCreate()
@@ -63,7 +67,7 @@ class DownloadService : Service() {
         AppSettings.init(applicationContext)
         DownloadStore.init(applicationContext)
         createChannel()
-        startForegroundSafe(buildNotification(null))
+        foregroundReady = startForegroundSafe(buildNotification(null))
         // أي تحميل كان شغال قبل ما العملية تموت يرجع للطابور ويكمّل (yt-dlp --continue)
         DownloadStore.all().forEach { t ->
             if (t.state == TaskState.DOWNLOADING || t.state == TaskState.QUEUED) {
@@ -88,13 +92,33 @@ class DownloadService : Service() {
                     pump()
                 }
 
+                override fun onCapabilitiesChanged(
+                    network: android.net.Network,
+                    caps: android.net.NetworkCapabilities
+                ) {
+                    val onWifi = caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+                        caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+                    if (!AppSettings.wifiOnly) { pump(); return }
+                    if (!onWifi) {
+                        Diag.add("wifi-only: الشبكة بقت بيانات موبايل — بوقف التحميلات")
+                        activeSnapshot().forEach { id ->
+                            val t = DownloadStore.get(id) ?: return@forEach
+                            t.state = TaskState.PAUSED
+                            t.status = "اتوقف: واي فاي فقط مفعّل والشبكة بقت بيانات"
+                            DownloadStore.update(t)
+                            runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
+                        }
+                        TaskBus.notifyChanged()
+                    }
+                }
+
                 override fun onLost(network: android.net.Network) {
                     Diag.add("network: الشبكة اتقطعت")
                     if (!AppSettings.wifiOnly) return
                     val wifi = isOnWifi()
                     Diag.add("wifi-only: واي فاي=$wifi")
                     if (!wifi) {
-                        active.toList().forEach { id ->
+                        activeSnapshot().forEach { id ->
                             val t = DownloadStore.get(id) ?: return@forEach
                             t.state = TaskState.PAUSED
                             t.status = "اتوقف: الواي فاي قطع (واي فاي فقط مفعّل)"
@@ -112,7 +136,7 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         val id = intent?.getStringExtra(EXTRA_ID)
-        startForegroundSafe(buildNotification(id?.let { DownloadStore.get(it) }))
+        if (!foregroundReady) foregroundReady = startForegroundSafe(buildNotification(id?.let { DownloadStore.get(it) }))
         if (action == null) {
             DownloadStore.all().filter { it.state == TaskState.QUEUED }.forEach {
                 if (!queue.contains(it.id)) queue.addLast(it.id)
@@ -137,6 +161,11 @@ class DownloadService : Service() {
     /** بيشغّل لحد maxParallel تحميل في نفس الوقت. */
     @Synchronized
     private fun pump() {
+        if (!foregroundReady) foregroundReady = startForegroundSafe(buildNotification(null))
+        if (!foregroundReady) {
+            Diag.add("pump: الخدمة مش في الوضع الأمامي — مش هبدأ تحميل")
+            return
+        }
         if (AppSettings.wifiOnly && !isOnWifi()) {
             Diag.add("wifi-only: مستني شبكة واي فاي — التحميل متوقف مؤقتًا")
             return
@@ -168,7 +197,9 @@ class DownloadService : Service() {
         updateNotification(task)
 
         val dir = File(cacheDir, "task_${task.id}")
-        if (!dir.exists()) dir.mkdirs()
+        if (!dir.exists() && !dir.mkdirs()) Diag.add("start: مقدرتش أعمل مجلد المهمة ${dir.absolutePath}")
+        val runStartMs = System.currentTimeMillis()
+        Engine.taskStarted()
         task.dirPath = dir.absolutePath
 
         try {
@@ -266,6 +297,7 @@ class DownloadService : Service() {
             )
             val files = dir.listFiles()?.filter {
                 it.isFile &&
+                    it.lastModified() >= runStartMs - 2000 &&
                     it.extension.lowercase() in mediaExt &&
                     !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") && !it.name.endsWith(".temp")
             } ?: emptyList()
@@ -315,7 +347,21 @@ class DownloadService : Service() {
                 if (task.state == TaskState.COMPLETED) notifyDone(task)
             }
             TaskBus.notifyChanged()
+            Engine.taskFinished()
             active.remove(task.id)
+            // لو المستخدم ألغى المهمة وهي شغالة: المجلد يتنضف هنا بعد ما العملية تخلص
+            if (DownloadStore.get(task.id) == null) runCatching { File(task.dirPath).deleteRecursively() }
+            // لو المستخدم طلب استكمال وهي شغالة: ننفذه بعد ما العملية القديمة تقفل
+            val shouldResume = synchronized(resumePending) { resumePending.remove(task.id) }
+            if (shouldResume) {
+                DownloadStore.get(task.id)?.let { t ->
+                    t.state = TaskState.QUEUED
+                    t.error = null
+                    t.status = "في الانتظار..."
+                    DownloadStore.update(t)
+                    synchronized(queue) { if (!queue.contains(t.id)) queue.addLast(t.id) }
+                }
+            }
             pump()
         }
     }
@@ -406,9 +452,13 @@ class DownloadService : Service() {
         val t = DownloadStore.get(id) ?: return
         if (t.state == TaskState.COMPLETED) return
         if (active.contains(id)) {
+            // بنسجل طلب الاستكمال ونقفل العملية القديمة؛ التنفيذ بيتم في finally بتاعة runTask
+            synchronized(resumePending) { resumePending.add(id) }
             t.state = TaskState.PAUSED
+            t.status = "بيتم الاستكمال..."
             DownloadStore.update(t)
             runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
+            TaskBus.notifyChanged()
             return
         }
         t.state = TaskState.QUEUED
@@ -427,7 +477,7 @@ class DownloadService : Service() {
         // الإلغاء فوري: المهمة تتشال من القائمة على طول، والعملية تتقفل، والمؤقتات تتنضف
         runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
         DownloadStore.remove(id)
-        if (t != null) runCatching { File(t.dirPath).deleteRecursively() }
+        if (t != null && !active.contains(id)) runCatching { File(t.dirPath).deleteRecursively() }
         Diag.add("cancel: $id اتلغت واتشالت من القائمة")
         TaskBus.notifyChanged()
         if (active.isEmpty() && DownloadStore.activeCount() == 0) stopForegroundCompat()
@@ -501,6 +551,9 @@ class DownloadService : Service() {
     /** إشعار منفصل بعد ما التحميل يخلص — عشان ما يتمسحش مع إغلاق خدمة المقدمة. */
     private fun notifyDone(task: DownloadTask) {
         if (!AppSettings.notificationsEnabled) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
         try {
             val mgr = getSystemService(NotificationManager::class.java)
             val open = PendingIntent.getActivity(
@@ -520,7 +573,8 @@ class DownloadService : Service() {
     }
 
     private fun updateNotification(task: DownloadTask?) {
-        if (task != null && !AppSettings.notificationsEnabled) return
+        // إشعار الخدمة الأمامية لازم يفضل يتحدث حتى لو المستخدم عطّل إشعارات الاكتمال
+
         try {
             val mgr = getSystemService(NotificationManager::class.java)
             mgr.notify(NOTIF_ID, buildNotification(task))

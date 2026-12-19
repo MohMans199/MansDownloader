@@ -10,7 +10,7 @@ enum class TaskState { QUEUED, DOWNLOADING, PAUSED, COMPLETED, ERROR }
  * مهمة تحميل واحدة. بتتحفظ على الديسك في DownloadStore عشان الطابور يعيش بعد قفل التطبيق.
  */
 data class DownloadTask(
-    val id: String = UUID.randomUUID().toString().substring(0, 8),
+    val id: String = UUID.randomUUID().toString(),
     val url: String,
     var title: String,
     val isAudio: Boolean,
@@ -47,6 +47,9 @@ data class DownloadTask(
         put("subs", subs); put("sponsor", sponsor); put("embedThumb", embedThumb)
         put("state", state.name); put("savedPath", savedPath); put("error", error ?: "")
         put("createdAt", createdAt)
+        put("eta", eta); put("totalBytes", totalBytes); put("downloadedBytes", downloadedBytes)
+        put("speedText", speedText); put("dirPath", dirPath)
+        put("userPaused", userPaused); put("userCancelled", userCancelled)
     }
 
     companion object {
@@ -72,6 +75,13 @@ data class DownloadTask(
                 state = state,
                 savedPath = o.optString("savedPath", ""),
                 error = o.optString("error", "").ifEmpty { null },
+                eta = o.optLong("eta", -1),
+                totalBytes = o.optLong("totalBytes", -1),
+                downloadedBytes = o.optLong("downloadedBytes", -1),
+                speedText = o.optString("speedText", ""),
+                dirPath = o.optString("dirPath", ""),
+                userPaused = o.optBoolean("userPaused", false),
+                userCancelled = o.optBoolean("userCancelled", false),
                 createdAt = o.optLong("createdAt", System.currentTimeMillis())
             )
         }
