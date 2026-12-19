@@ -461,7 +461,9 @@ class DownloadService : Service() {
             builder.setContentTitle(task.title.take(48))
             when (task.state) {
                 TaskState.DOWNLOADING -> {
-                    builder.setContentText(buildStatusText(task))
+                    val others = try { active.count { it != task.id } } catch (_: Throwable) { 0 }
+                    val suffix = if (others > 0) " • +$others تحميل تاني" else ""
+                    builder.setContentText(buildStatusText(task) + suffix)
                     builder.setProgress(100, task.progress, task.progress <= 0)
                     val pauseIntent = PendingIntent.getService(
                         this, task.id.hashCode(),
