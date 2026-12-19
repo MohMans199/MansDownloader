@@ -164,6 +164,18 @@ class DownloadService : Service() {
         if (!foregroundReady) foregroundReady = startForegroundSafe(buildNotification(null))
         if (!foregroundReady) {
             Diag.add("pump: الخدمة مش في الوضع الأمامي — مش هبدأ تحميل")
+            // نوضّح للمستخدم بدل ما المهمة تفضل "في الانتظار" من غير سبب
+            val waiting = synchronized(queue) { queue.toList() }
+            var touched = false
+            waiting.forEach { id ->
+                val t = DownloadStore.get(id) ?: return@forEach
+                if (t.state == TaskState.QUEUED) {
+                    t.status = "مقدرناش نشغّل خدمة التحميل — افتح التطبيق تاني وابدأ من جديد"
+                    DownloadStore.update(t)
+                    touched = true
+                }
+            }
+            if (touched) TaskBus.notifyChanged()
             return
         }
         if (AppSettings.wifiOnly && !isOnWifi()) {
