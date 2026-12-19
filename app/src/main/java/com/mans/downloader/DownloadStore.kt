@@ -31,6 +31,7 @@ object DownloadStore {
     private var atomic: AtomicFile? = null
     private val writer = Executors.newSingleThreadExecutor()
     @Volatile private var dirty = false
+    @Volatile private var saveFailures = 0
     @Volatile private var scheduled = false
 
     fun init(context: Context) {
@@ -110,9 +111,21 @@ object DownloadStore {
                     }
                     try {
                         writeBytes(bytes)
+                        saveFailures = 0
                     } catch (t: Throwable) {
                         synchronized(lock) { dirty = true; scheduled = false }
-                        Diag.add("store: فشل حفظ الطابور — ${t.javaClass.simpleName}: ${t.message}")
+                        saveFailures++
+                        Diag.add("store: فشل حفظ الطابور (محاولة $saveFailures) — ${t.javaClass.simpleName}: ${t.message}")
+                        // إعادة محاولة مؤجلة بعدد محدود بدل ما نضيّع آخر حالة
+                        if (saveFailures <= 5) {
+                            val delay = 5000L * saveFailures
+                            writer.execute {
+                                runCatching { Thread.sleep(delay) }
+                                persist(force = true)
+                            }
+                        } else {
+                            Diag.add("store: فشل حفظ الطابور نهائيًا بعد ٥ محاولات — آخر حالة ممكن تكون مش محفوظة")
+                        }
                         return@execute
                     }
                 }
