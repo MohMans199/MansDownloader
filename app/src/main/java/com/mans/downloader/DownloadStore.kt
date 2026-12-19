@@ -48,17 +48,37 @@ object DownloadStore {
         }
     }
 
-    fun all(): List<DownloadTask> = synchronized(lock) { tasks.toList() }
+    /** نسخة مستقلة من المهمة — عشان اللي ياخدها ميعدّلش الكائن اللي جوه المخزن من غير قفل. */
+    private fun DownloadTask.deepCopy(): DownloadTask = DownloadTask.fromJson(toJson())
 
-    fun get(id: String): DownloadTask? = synchronized(lock) { tasks.firstOrNull { it.id == id } }
+    /** بينقل الحقول المتغيرة للكائن المحفوظ مع الحفاظ على نفس المرجع (الواجهة بتقرأ القايمة الحية). */
+    private fun DownloadTask.copyMutableFieldsFrom(src: DownloadTask) {
+        title = src.title
+        progress = src.progress
+        status = src.status
+        state = src.state
+        userPaused = src.userPaused
+        userCancelled = src.userCancelled
+        savedPath = src.savedPath
+        error = src.error
+        eta = src.eta
+        totalBytes = src.totalBytes
+        downloadedBytes = src.downloadedBytes
+        speedText = src.speedText
+        dirPath = src.dirPath
+    }
 
-    fun add(t: DownloadTask) = synchronized(lock) { tasks.add(0, t); persist(force = true) }
+    fun all(): List<DownloadTask> = synchronized(lock) { tasks.map { it.deepCopy() } }
+
+    fun get(id: String): DownloadTask? = synchronized(lock) { tasks.firstOrNull { it.id == id }?.deepCopy() }
+
+    fun add(t: DownloadTask) = synchronized(lock) { tasks.add(0, t.deepCopy()); persist(force = true) }
 
     fun remove(id: String) = synchronized(lock) { tasks.removeAll { it.id == id }; persist(force = true) }
 
     fun update(t: DownloadTask) = synchronized(lock) {
-        val i = tasks.indexOfFirst { it.id == t.id }
-        if (i >= 0) tasks[i] = t else tasks.add(0, t)
+        val existing = tasks.firstOrNull { it.id == t.id }
+        if (existing != null) existing.copyMutableFieldsFrom(t) else tasks.add(0, t.deepCopy())
         val terminal = t.state == TaskState.COMPLETED || t.state == TaskState.ERROR
         persist(force = terminal)
     }
@@ -88,7 +108,17 @@ object DownloadStore {
                     writeNow()
                     guard++
                 }
-                synchronized(lock) { scheduled = false }
+                // وصلنا لحد المحاولات: لو لسه فيه تحديث مش مكتوب نجدول كتابة تانية بدل ما نضيّعه
+                val stillDirty = synchronized(lock) { if (dirty) true else { scheduled = false; false } }
+                if (stillDirty) {
+                    writer.execute {
+                        runCatching {
+                            synchronized(lock) { dirty = false }
+                            writeNow()
+                            synchronized(lock) { scheduled = false }
+                        }
+                    }
+                }
             }
         }
     }

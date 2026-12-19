@@ -82,7 +82,7 @@ class DownloadService : Service() {
             }
         }
         DownloadStore.all().filter { it.state == TaskState.QUEUED }.forEach {
-            if (!queue.contains(it.id)) queue.addLast(it.id)
+            synchronized(queue) { if (!queue.contains(it.id)) queue.addLast(it.id) }
         }
         runCatching {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
@@ -139,7 +139,7 @@ class DownloadService : Service() {
         if (!foregroundReady) foregroundReady = startForegroundSafe(buildNotification(id?.let { DownloadStore.get(it) }))
         if (action == null) {
             DownloadStore.all().filter { it.state == TaskState.QUEUED }.forEach {
-                if (!queue.contains(it.id)) queue.addLast(it.id)
+                synchronized(queue) { if (!queue.contains(it.id)) queue.addLast(it.id) }
             }
             pump()
             return START_STICKY
@@ -523,7 +523,7 @@ class DownloadService : Service() {
             builder.setContentTitle(task.title.take(48))
             when (task.state) {
                 TaskState.DOWNLOADING -> {
-                    val others = try { active.count { it != task.id } } catch (_: Throwable) { 0 }
+                    val others = activeSnapshot().count { it != task.id }
                     val suffix = if (others > 0) " • +$others تحميل تاني" else ""
                     builder.setContentText(buildStatusText(task) + suffix)
                     builder.setProgress(100, task.progress, task.progress <= 0)
@@ -618,7 +618,7 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        active.toList().forEach { runCatching { YoutubeDL.getInstance().destroyProcessById(it) } }
+        activeSnapshot().forEach { runCatching { YoutubeDL.getInstance().destroyProcessById(it) } }
         scope.coroutineContext[Job]?.cancel()
         super.onDestroy()
     }
