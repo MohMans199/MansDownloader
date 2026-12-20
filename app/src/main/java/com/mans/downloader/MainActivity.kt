@@ -231,7 +231,18 @@ class MainActivity : AppCompatActivity() {
                     val result = withContext(Dispatchers.IO) {
                         val finalUrl = UrlResolver.resolve(cleanUrl)
                         Diag.add("preview: $finalUrl")
-                        val info = YoutubeDL.getInstance().getInfo(finalUrl)
+                        var attempt = runCatching { YoutubeDL.getInstance().getInfo(finalUrl) }
+                        if (attempt.isFailure) {
+                            // فيسبوك: لينكات share/story بترجع "No video formats found"؛ بنجرب صيغة watch/reel
+                            var lastErr = attempt.exceptionOrNull()
+                            for (alt in FbFix.alternates(finalUrl, lastErr?.message ?: "")) {
+                                Diag.add("preview: بجرب لينك بديل $alt")
+                                val r = runCatching { YoutubeDL.getInstance().getInfo(alt) }
+                                if (r.isSuccess) { attempt = r; lastErr = null; break }
+                                lastErr = r.exceptionOrNull()
+                            }
+                        }
+                        val info = attempt.getOrElse { throw it }
                         val bmp = info.thumbnail?.let { loadBitmapFromUrl(it) }
                         Triple(info, bmp, info.url)
                     }
@@ -250,8 +261,18 @@ class MainActivity : AppCompatActivity() {
                         btnPlayPreview.visibility = View.VISIBLE
                     }
                 } catch (e: Exception) {
+                    val raw = e.message ?: ""
+                    val hint = FbFix.arabicHint(raw)
+                        ?: "مش قادر أجيب الفيديو ده. اتأكد من اللينك أو جرّب تفتحه في المتصفح وتاخد اللينك المباشر."
                     previewTitle.text = "تعذر جلب المعاينة"
-                    previewMeta.text = e.message?.take(90) ?: "تأكد من الرابط"
+                    previewMeta.text = hint
+                    previewMeta.setOnClickListener(null)
+                    if (hint.contains("كوكيز")) {
+                        previewMeta.text = hint + "\n(اضغط هنا لفتح الإعدادات)"
+                        previewMeta.setOnClickListener {
+                            startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
+                        }
+                    }
                 } finally {
                     btnPreview.isEnabled = true
                 }

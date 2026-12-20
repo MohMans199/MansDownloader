@@ -11,7 +11,7 @@ enum class TaskState { QUEUED, DOWNLOADING, PAUSED, COMPLETED, ERROR }
  */
 data class DownloadTask(
     val id: String = UUID.randomUUID().toString(),
-    val url: String,
+    var url: String,
     var title: String,
     val isAudio: Boolean,
     val quality: String,

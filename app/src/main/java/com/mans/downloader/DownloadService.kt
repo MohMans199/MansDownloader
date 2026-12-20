@@ -57,6 +57,8 @@ class DownloadService : Service() {
     private val active = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     @Volatile private var lastNotifUpdate = 0L
     @Volatile private var foregroundReady = false
+    /** عدد مرات إعادة المحاولة بلينك فيسبوك بديل لكل مهمة. */
+    private val fbRetries = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val resumePending = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     private fun activeSnapshot(): List<String> = synchronized(active) { active.toList() }
@@ -213,6 +215,7 @@ class DownloadService : Service() {
         val runStartMs = System.currentTimeMillis()
         Engine.taskStarted()
         task.dirPath = dir.absolutePath
+        var fbRetryUrl: String? = null
 
         try {
             Engine.ensure(this)
@@ -347,9 +350,20 @@ class DownloadService : Service() {
                 task.state = TaskState.PAUSED
                 task.status = "متوقف عند ${task.progress}%"
             } else {
-                task.state = TaskState.ERROR
-                task.error = arabicError(t)
-                task.status = task.error!!
+                // فيسبوك: لو اللينك share/story فشل، نجرب صيغة watch?v=<id> أو reel/<id>
+                val used = fbRetries[task.id] ?: 0
+                val alt = if (used < 2) FbFix.alternates(task.url, t.message ?: "").getOrNull(used) else null
+                if (alt != null) {
+                    fbRetries[task.id] = used + 1
+                    fbRetryUrl = alt
+                    task.state = TaskState.QUEUED
+                    task.status = "اللينك ده مش بيشتغل — بجرب لينك تاني للفيديو..."
+                    Diag.add("fb: فشل على ${task.url} — هجرب $alt")
+                } else {
+                    task.state = TaskState.ERROR
+                    task.error = arabicError(t)
+                    task.status = task.error!!
+                }
             }
         } finally {
             // لو المستخدم ألغى المهمة، مش بنرجّعها للقائمة
@@ -363,6 +377,17 @@ class DownloadService : Service() {
             active.remove(task.id)
             // لو المستخدم ألغى المهمة وهي شغالة: المجلد يتنضف هنا بعد ما العملية تخلص
             if (DownloadStore.get(task.id) == null) runCatching { File(task.dirPath).deleteRecursively() }
+            // إعادة المحاولة بلينك فيسبوك بديل
+            fbRetryUrl?.let { alt ->
+                DownloadStore.get(task.id)?.let { t2 ->
+                    t2.url = alt
+                    t2.state = TaskState.QUEUED
+                    t2.status = "في الانتظار..."
+                    DownloadStore.update(t2)
+                    synchronized(queue) { if (!queue.contains(t2.id)) queue.addLast(t2.id) }
+                    TaskBus.notifyChanged()
+                }
+            }
             // لو المستخدم طلب استكمال وهي شغالة: ننفذه بعد ما العملية القديمة تقفل
             val shouldResume = synchronized(resumePending) { resumePending.remove(task.id) }
             if (shouldResume) {
@@ -421,6 +446,7 @@ class DownloadService : Service() {
         val m = t.message ?: t.toString()
         val low = m.lowercase()
         val raw = m.lines().lastOrNull { it.isNotBlank() }?.trim()?.take(180)
+        FbFix.arabicHint(m)?.let { return it }
         val base = when {
             low.contains("sign in to confirm") || low.contains("not a bot") ->
                 "يوتيوب رفض الطلب من الشبكة دي. جرّب شبكة تانية أو بعد شوية."

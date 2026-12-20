@@ -69,6 +69,11 @@ object UrlResolver {
                 val location = conn.getHeaderField("Location")
                 if (code in 300..399 && !location.isNullOrBlank()) {
                     val next = if (location.startsWith("http")) location else URL(URL(current), location).toString()
+                    // فيسبوك بيحوّل روابط /share/ لصفحة تسجيل دخول للزوار؛ ساعتها نرجّع اللينك الأصلي للمحرك
+                    if (next.contains("/login/") && hostOf(current)?.contains("facebook") == true) {
+                        Diag.add("resolve: فيسبوك طلب تسجيل دخول — هرجع اللينك الأصلي للمحرك")
+                        return url
+                    }
                     if (!isSafeTarget(next)) {
                         Diag.add("resolve: التحويل راح لعنوان غير مسموح — هستخدم اللينك الأصلي")
                         return url
