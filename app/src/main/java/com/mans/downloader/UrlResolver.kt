@@ -83,6 +83,26 @@ object UrlResolver {
                     hops++
                     continue
                 }
+                // فيسبوك ممكن يرجّع 200 صفحة عادية فيها og:url؛ بنقرا جزء منها ونستخرج رقم الفيديو
+                if (code in 200..299 && FbFix.isFacebook(current)) {
+                    val snippet = runCatching {
+                        val buf = StringBuilder()
+                        conn.inputStream.bufferedReader().use { r ->
+                            val c = CharArray(8192)
+                            while (buf.length < 65536) {
+                                val n = r.read(c)
+                                if (n <= 0) break
+                                buf.appendRange(c, 0, n)
+                            }
+                        }
+                        buf.toString()
+                    }.getOrDefault("")
+                    FbFix.videoIdFromHtml(snippet)?.let { id ->
+                        val canon = "https://www.facebook.com/watch/?v=$id"
+                        Diag.add("resolve: لقيت رقم الفيديو $id في الصفحة — هستخدم $canon")
+                        return canon
+                    }
+                }
                 Diag.add("resolve: استقر على $current (HTTP $code)")
                 return current
             } catch (t: Throwable) {
