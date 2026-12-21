@@ -12,13 +12,14 @@ import java.nio.charset.StandardCharsets
  */
 object FbFix {
 
+    // ملاحظة مهمة: story_fbid مش رقم فيديو (بيدي Cannot parse data)، فمش بنستخدمه كـ id.
+    // رقم الفيديو الحقيقي بيظهر في رسالة خطأ المحرك على شكل: [facebook] 1234567890: ...
     private val ID_PATTERNS = listOf(
+        Regex("""\[facebook\]\s*(\d{6,})"""),
         Regex("""[?&]v=(\d{6,})"""),
         Regex("""/reel/(\d{6,})"""),
         Regex("""/videos/(?:[^/]+/)?(\d{6,})"""),
-        Regex("""[?&]story_fbid=(\d{6,})"""),
-        Regex("""/stories/(\d{6,})"""),
-        Regex("""\[facebook\]\s*(\d{6,})""")
+        Regex("""/stories/(\d{6,})""")
     )
 
     fun isFacebook(url: String): Boolean {

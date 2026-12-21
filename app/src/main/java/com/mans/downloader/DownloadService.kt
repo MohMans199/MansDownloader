@@ -361,7 +361,7 @@ class DownloadService : Service() {
                     Diag.add("fb: فشل على ${task.url} — هجرب $alt")
                 } else {
                     task.state = TaskState.ERROR
-                    task.error = arabicError(t)
+                    task.error = arabicError(t, task.url)
                     task.status = task.error!!
                 }
             }
@@ -442,14 +442,24 @@ class DownloadService : Service() {
         return parts.joinToString(" • ")
     }
 
-    private fun arabicError(t: Throwable): String {
+    private fun arabicError(t: Throwable, sourceUrl: String = ""): String {
         val m = t.message ?: t.toString()
         val low = m.lowercase()
         val raw = m.lines().lastOrNull { it.isNotBlank() }?.trim()?.take(180)
-        FbFix.arabicHint(m)?.let { return it }
+        FbFix.arabicHint(m, sourceUrl)?.let { return it }
+        val host = runCatching { java.net.URL(sourceUrl).host?.lowercase() }.getOrNull().orEmpty()
+        if (host.contains("instagram") &&
+            (low.contains("login") || low.contains("not available") || low.contains("empty media") ||
+                low.contains("rate-limit") || low.contains("requested content"))
+        ) {
+            return "انستجرام بيمنع تحميل المحتوى ده من غير تسجيل دخول. زوّد كوكيز انستجرام من الإعدادات (فيه شرح جوه) وجرّب تاني."
+        }
+        if (host.contains("tiktok") && (low.contains("unable") || low.contains("not available") || low.contains("unsupported"))) {
+            return "تيك توك مش بيدي الفيديو ده. اتأكد إن اللينك لفيديو عام، أو جرّب تفتحه في المتصفح وتاخد اللينك من هناك."
+        }
         val base = when {
             low.contains("sign in to confirm") || low.contains("not a bot") ->
-                "يوتيوب رفض الطلب من الشبكة دي. جرّب شبكة تانية أو بعد شوية."
+                "يوتيوب طلب تأكيد إنك مش بوت. جرّب شبكة تانية (واي فاي بدل بيانات أو العكس)، أو زوّد كوكيز يوتيوب من الإعدادات، أو استنى شوية وجرّب تاني."
             low.contains("unsupported url") -> "الموقع ده مش مدعوم في المحرك."
             low.contains("403") -> "السيرفر رفض التحميل (403). جرّب رابط تاني."
             low.contains("404") -> "الفيديو مش موجود أو اتحذف."
