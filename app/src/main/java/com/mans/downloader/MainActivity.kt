@@ -231,13 +231,13 @@ class MainActivity : AppCompatActivity() {
                     val result = withContext(Dispatchers.IO) {
                         val finalUrl = UrlResolver.resolve(cleanUrl)
                         Diag.add("preview: $finalUrl")
-                        var attempt = runCatching { YoutubeDL.getInstance().getInfo(finalUrl) }
+                        var attempt = runCatching { Engine.info(this@MainActivity, finalUrl) }
                         if (attempt.isFailure) {
                             // فيسبوك: لينكات share/story بترجع "No video formats found"؛ بنجرب صيغة watch/reel
                             var lastErr = attempt.exceptionOrNull()
                             for (alt in FbFix.alternates(finalUrl, lastErr?.message ?: "")) {
                                 Diag.add("preview: بجرب لينك بديل $alt")
-                                val r = runCatching { YoutubeDL.getInstance().getInfo(alt) }
+                                val r = runCatching { Engine.info(this@MainActivity, alt) }
                                 if (r.isSuccess) { attempt = r; lastErr = null; break }
                                 lastErr = r.exceptionOrNull()
                             }

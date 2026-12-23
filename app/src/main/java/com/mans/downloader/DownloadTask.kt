@@ -35,6 +35,7 @@ data class DownloadTask(
     var downloadedBytes: Long = -1,
     var speedText: String = "",
     var dirPath: String = "",
+    var triedWithCookies: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 ) {
     fun savedUri(): Uri? = if (savedPath.isEmpty()) null else Uri.parse(savedPath)
@@ -50,6 +51,7 @@ data class DownloadTask(
         put("eta", eta); put("totalBytes", totalBytes); put("downloadedBytes", downloadedBytes)
         put("speedText", speedText); put("dirPath", dirPath)
         put("userPaused", userPaused); put("userCancelled", userCancelled)
+        put("triedWithCookies", triedWithCookies)
     }
 
     companion object {
@@ -82,6 +84,7 @@ data class DownloadTask(
                 dirPath = o.optString("dirPath", ""),
                 userPaused = o.optBoolean("userPaused", false),
                 userCancelled = o.optBoolean("userCancelled", false),
+                triedWithCookies = o.optBoolean("triedWithCookies", false),
                 createdAt = o.optLong("createdAt", System.currentTimeMillis())
             )
         }

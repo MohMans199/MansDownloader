@@ -232,14 +232,23 @@ class DownloadService : Service() {
             req.addOption("--retries", "5")
             req.addOption("--concurrent-fragments", "4")
             val cookies = AppSettings.cookiesText.trim()
-            if (cookies.isNotEmpty()) {
-                // ملف كوكيز خاص بكل مهمة (مش ملف مشترك بين التحميلات المتوازية)
-                val cookieFile = File(dir, "cookies.txt")
-                runCatching { cookieFile.writeText(cookies) }
-                if (cookieFile.exists() && cookieFile.length() > 0) {
-                    req.addOption("--cookies", cookieFile.absolutePath)
-                    Diag.add("start: بستخدم الكوكيز المحفوظة (${cookieFile.length()} بايت)")
+            // فيسبوك: بنجرب الأول من غير كوكيز (معظم الروابط العامة بتشتغل)، والكوكيز محاولة تانية.
+            val sendCookies = cookies.isNotEmpty() && (!FbFix.isFacebook(finalUrl) || task.triedWithCookies)
+            if (sendCookies) {
+                val host = runCatching { java.net.URL(finalUrl).host }.getOrNull() ?: "facebook.com"
+                val norm = Cookies.normalize(cookies, host)
+                if (norm == null) {
+                    Diag.add("start: شكل الكوكيز مش مفهوم — مش هتتبعت")
+                } else {
+                    val cookieFile = File(dir, "cookies.txt")
+                    runCatching { cookieFile.writeText(norm) }
+                    if (cookieFile.exists() && cookieFile.length() > 0) {
+                        req.addOption("--cookies", cookieFile.absolutePath)
+                        Diag.add("start: بستخدم الكوكيز المحفوظة (${cookieFile.length()} بايت)")
+                    }
                 }
+            } else if (cookies.isNotEmpty()) {
+                Diag.add("start: فيسبوك — أول محاولة من غير كوكيز")
             }
             val limit = AppSettings.speedLimit
             if (limit.isNotEmpty()) req.addOption("--limit-rate", limit)
@@ -351,8 +360,21 @@ class DownloadService : Service() {
                 task.status = "متوقف عند ${task.progress}%"
             } else {
                 // فيسبوك: لو اللينك share/story فشل، نجرب صيغة watch?v=<id> أو reel/<id>
+                // لو فشل من غير كوكيز وفيه كوكيز محفوظة: نجرب تاني بالكوكيز الأول
+                val msg = t.message ?: ""
+                if (!task.triedWithCookies && AppSettings.cookiesText.isNotBlank() &&
+                    (FbFix.requiresCookies(msg) || msg.lowercase().contains("login"))
+                ) {
+                    task.triedWithCookies = true
+                    task.state = TaskState.QUEUED
+                    task.status = "بجرب تاني بالكوكيز المحفوظة..."
+                    DownloadStore.update(task)
+                    fbRetryUrl = task.url
+                    Diag.add("cookies: إعادة محاولة بالكوكيز")
+                    return
+                }
                 val used = fbRetries[task.id] ?: 0
-                val alt = if (used < 2) FbFix.alternates(task.url, t.message ?: "").getOrNull(used) else null
+                val alt = if (used < 2) FbFix.alternates(task.url, msg).getOrNull(used) else null
                 if (alt != null) {
                     fbRetries[task.id] = used + 1
                     fbRetryUrl = alt
@@ -446,7 +468,18 @@ class DownloadService : Service() {
         val m = t.message ?: t.toString()
         val low = m.lowercase()
         val raw = m.lines().lastOrNull { it.isNotBlank() }?.trim()?.take(180)
-        FbFix.arabicHint(m, sourceUrl)?.let { return it }
+        FbFix.arabicHint(m, sourceUrl)?.let { hint ->
+            if (!hint.contains("كوكيز")) return hint
+            val raw = AppSettings.cookiesText.trim()
+            return when {
+                raw.isEmpty() ->
+                    "الفيديو ده محتاج تسجيل دخول، ومفيش كوكيز مضافة. افتح الإعدادات ← «كوكيز فيسبوك» (فيه شرح خطوة بخطوة) وبعدها جرّب تاني."
+                !Cookies.looksValid(raw) ->
+                    "الكوكيز اللي مضافة شكلها مش صح. لازم تلصق ملف cookies.txt (صيغة Netscape) أو هيدر name=value; name2=value2 — شوف الشرح في الإعدادات."
+                else ->
+                    "الكوكيز مضافة بس مش كافية — غالبًا منتهية أو الحساب مش شايف الفيديو. جدّدها من الإعدادات وجرّب تاني."
+            }
+        }
         val host = runCatching { java.net.URL(sourceUrl).host?.lowercase() }.getOrNull().orEmpty()
         if (host.contains("instagram") &&
             (low.contains("login") || low.contains("not available") || low.contains("empty media") ||

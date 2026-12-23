@@ -1,6 +1,7 @@
 package com.mans.downloader
 
 import android.content.Context
+import java.io.File
 import com.yausername.youtubedl_android.YoutubeDL
 
 /** يجهّز محرك yt-dlp + FFmpeg مرة واحدة. لازم يتنادى من ثريد مش main. */
@@ -16,6 +17,26 @@ object Engine {
     const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
     /** طلب yt-dlp بالإعدادات الأساسية اللي بتخلي المواقع تقبل (UA ثابت + geo). */
+    /** ملف الكوكيز المشترك للمحرك (المعاينة وغيرها) بصيغة Netscape. */
+    fun cookiesFile(context: Context, host: String = "facebook.com"): File? {
+        val raw = AppSettings.cookiesText.trim()
+        if (raw.isEmpty()) return null
+        val norm = Cookies.normalize(raw, host)
+        if (norm == null) { Diag.add("cookies: الشكل مش مفهوم — مش هبعت كوكيز"); return null }
+        val dir = File(context.cacheDir, "engine")
+        if (!dir.exists()) dir.mkdirs()
+        val f = File(dir, "cookies.txt")
+        return runCatching { f.writeText(norm); f }.getOrNull()?.takeIf { it.length() > 0 }
+    }
+
+    /** معاينة الفيديو مع الكوكيز (لو موجودة). */
+    fun info(context: Context, url: String): com.yausername.youtubedl_android.mapper.VideoInfo {
+        val req = request(context, url, false)
+        val host = runCatching { java.net.URL(url).host }.getOrNull() ?: "facebook.com"
+        cookiesFile(context, host)?.let { req.addOption("--cookies", it.absolutePath) }
+        return com.yausername.youtubedl_android.YoutubeDL.getInstance().getInfo(req)
+    }
+
     fun request(context: Context, url: String, playlist: Boolean = false): com.yausername.youtubedl_android.YoutubeDLRequest {
         val req = com.yausername.youtubedl_android.YoutubeDLRequest(url)
         if (playlist) {
