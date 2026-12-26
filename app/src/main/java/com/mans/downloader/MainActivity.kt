@@ -682,6 +682,8 @@ class MainActivity : AppCompatActivity() {
         return object : ArrayAdapter<FormatPicker.Quality>(this, android.R.layout.simple_spinner_dropdown_item, items) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val view = super.getView(position, convertView, parent) as TextView
+                // لازم نكتب النص بنفسنا: الافتراضي بيطبع toString() فيظهر Quality(key=__auto__)
+                view.text = items.getOrNull(position)?.label ?: ""
                 view.setTextColor(Color.WHITE)
                 view.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this@MainActivity, R.color.bg_surface_2))
                 return view
@@ -689,6 +691,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val view = super.getDropDownView(position, convertView, parent) as TextView
+                view.text = items.getOrNull(position)?.label ?: ""
                 view.setTextColor(Color.WHITE)
                 view.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this@MainActivity, R.color.bg_surface))
                 return view

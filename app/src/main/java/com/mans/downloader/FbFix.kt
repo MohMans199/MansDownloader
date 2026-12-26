@@ -68,7 +68,15 @@ object FbFix {
     /** لينكات بديلة بترتيب الأولوية. */
     fun alternates(url: String, errorText: String = ""): List<String> {
         if (!isFacebook(url) && !errorText.lowercase().contains("facebook")) return emptyList()
-        val id = videoId(url, errorText) ?: return emptyList()
+        val id = videoId(url, errorText)
+        if (id == null) {
+            if (url.contains("/share/")) {
+                val alt = url.replace("://www.facebook.com", "://m.facebook.com")
+                    .replace("://facebook.com", "://m.facebook.com")
+                if (alt != url) return listOf(alt)
+            }
+            return emptyList()
+        }
         val list = linkedSetOf(
             "https://www.facebook.com/watch/?v=$id",
             "https://www.facebook.com/reel/$id",
@@ -102,6 +110,8 @@ object FbFix {
                 "الفيديو خاص أو جوه جروب/أكونت مقفول. لازم تضيف «كوكيز فيسبوك» من الإعدادات عشان يقدر يحمّله."
             requiresCookies(errorText) ->
                 "فيسبوك طالب تسجيل دخول للفيديو ده. زوّد «كوكيز فيسبوك» من الإعدادات (فيه شرح خطوة بخطوة) وجرّب تاني."
+            low.contains("unsupported url") || low.contains("_fb_noscript") ->
+                "فيسبوك مش بيدّي اللينك ده للزوار — غالبًا الفيديو خاص أو جوه جروب/بروفايل مقفول. جرّب تفتحه في المتصفح؛ لو اتفتح، انسخ لينك الفيديو من صفحته. ولو مش بيتفتح غير وانت مسجّل، محتاج تضيف كوكيز فيسبوك من الإعدادات."
             low.contains("login") || low.contains("sign in") ->
                 "فيسبوك حوّل اللينك لصفحة تسجيل دخول. افتح اللينك في المتصفح وانسخ لينك الفيديو المباشر، أو زوّد كوكيز من الإعدادات."
             else -> null
