@@ -56,6 +56,20 @@ class SettingsActivity : AppCompatActivity() {
         val folder = edit(AppSettings.saveFolder, "MansDownloader")
         root.addView(folder)
 
+        // تحديث المحرك التلقائي (مقفول افتراضيًا)
+        root.addView(label("تحديث محرك yt-dlp تلقائيًا كل ٢٤ ساعة", 13f, R.color.text_muted, false, top = 20))
+        val autoSwitch = android.widget.Switch(this).apply {
+            isChecked = AppSettings.autoUpdateEngine
+            setTextColor(col(R.color.text_primary))
+            text = if (isChecked) "مفعّل" else "مقفول (الأفضل)"
+            setOnCheckedChangeListener { _, v ->
+                AppSettings.autoUpdateEngine = v
+                text = if (v) "مفعّل" else "مقفول (الأفضل)"
+            }
+        }
+        root.addView(autoSwitch)
+        root.addView(label("سيبها مقفولة إلا لو فيه مشكلة معروفة في المحرك — التحديث بيغيّر المحرك اللي التحميل بيعتمد عليه.", 11f, R.color.text_muted, false))
+
         // مصدر التحديث البديل
         root.addView(label("مصدر التحديث (لينك APK مباشر — سيبها فاضية لجيت هاب)", 13f, R.color.text_muted, false, top = 20))
         val updateSrc = edit(AppSettings.updateSource, "https://example.com/MansDownloader.apk")

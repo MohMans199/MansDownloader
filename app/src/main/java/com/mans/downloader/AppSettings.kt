@@ -19,6 +19,7 @@ object AppSettings {
     private const val KEY_EMBED_THUMB = "embed_thumb"
     private const val KEY_LAST_UPDATE = "last_update_status"
     private const val KEY_ENGINE_UPDATED_AT = "engine_updated_at"
+    private const val KEY_AUTO_ENGINE_UPDATE = "auto_engine_update"
 
     private lateinit var prefs: SharedPreferences
 
@@ -27,6 +28,11 @@ object AppSettings {
             prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         }
     }
+
+    /** تحديث المحرك التلقائي: مقفول افتراضيًا — الأمان أهم من الأتمتة. */
+    var autoUpdateEngine: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_ENGINE_UPDATE, false)
+        set(v) = prefs.edit().putBoolean(KEY_AUTO_ENGINE_UPDATE, v).apply()
 
     /** آخر مرة اتحدّث فيها محرك yt-dlp تلقائيًا (مللي ثانية). */
     var lastEngineUpdateAt: Long

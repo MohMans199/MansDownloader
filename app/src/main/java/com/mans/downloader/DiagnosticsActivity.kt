@@ -41,6 +41,38 @@ class DiagnosticsActivity : AppCompatActivity() {
         upd.text = Diag.tail(250).lines().filter { it.contains("update:") }.takeLast(8)
             .joinToString("\n").ifBlank { "update: لسه مفيش فحص تحديث" }
 
+        val engineInfo = TextView(this).apply {
+            textSize = 11f
+            setTextColor(col(R.color.text_primary))
+            setTextIsSelectable(true)
+        }
+        root.addView(engineInfo)
+        engineInfo.text = buildString {
+            append("المحرك: ")
+            append(runCatching { Engine.version(applicationContext) }.getOrDefault("غير معروف"))
+            append("\nنسخة احتياطية: ")
+            append(if (Engine.hasBackup(applicationContext)) Engine.backupFile(applicationContext).absolutePath else "مفيش")
+            append("\nالتحديث التلقائي: ")
+            append(if (AppSettings.autoUpdateEngine) "مفعّل" else "مقفول")
+        }
+
+        val engineActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        engineActions.addView(btn("رجّع المحرك القديم") {
+            if (!Engine.hasBackup(applicationContext)) {
+                Toast.makeText(this, "مفيش نسخة احتياطية", Toast.LENGTH_SHORT).show()
+            } else {
+                val ok = Engine.restoreFromBackup(applicationContext)
+                Toast.makeText(this, if (ok) "رجعنا المحرك القديم — اقفل التطبيق وافتحه" else "فشل الرجوع", Toast.LENGTH_LONG).show()
+                reload()
+            }
+        })
+        engineActions.addView(btn("تحديث تلقائي: تشغيل/إيقاف") {
+            AppSettings.autoUpdateEngine = !AppSettings.autoUpdateEngine
+            Toast.makeText(this, if (AppSettings.autoUpdateEngine) "التحديث التلقائي مفعّل" else "التحديث التلقائي مقفول", Toast.LENGTH_SHORT).show()
+            recreate()
+        })
+        root.addView(engineActions)
+
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(btn("فحص التحديثات") { UpdateFlow.check(this, manual = true) })
         actions.addView(btn("تحديث اللوج") { reload() })

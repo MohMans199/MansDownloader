@@ -30,10 +30,12 @@ object Engine {
     }
 
     /** معاينة الفيديو مع الكوكيز (لو موجودة). */
-    fun info(context: Context, url: String): com.yausername.youtubedl_android.mapper.VideoInfo {
+    fun info(context: Context, url: String, useCookies: Boolean = true): com.yausername.youtubedl_android.mapper.VideoInfo {
         val req = request(context, url, false)
-        val host = runCatching { java.net.URL(url).host }.getOrNull() ?: "facebook.com"
-        cookiesFile(context, host)?.let { req.addOption("--cookies", it.absolutePath) }
+        if (useCookies) {
+            val host = runCatching { java.net.URL(url).host }.getOrNull() ?: "facebook.com"
+            cookiesFile(context, host)?.let { req.addOption("--cookies", it.absolutePath) }
+        }
         return com.yausername.youtubedl_android.YoutubeDL.getInstance().getInfo(req)
     }
 
@@ -116,6 +118,7 @@ object Engine {
 
     /** تحديث تلقائي كل ٢٤ ساعة: ممنوع أثناء تحميل، وبنعمل نسخة احتياطية ونرجّعها لو الاختبار فشل. */
     fun autoUpdateIfDue(context: Context): String {
+        if (!AppSettings.autoUpdateEngine) return "disabled"
         synchronized(updateLock) {
             if (updating) return "busy"
             if (runningTasks > 0) {
@@ -167,11 +170,44 @@ object Engine {
         }
     }
 
-    /** اختبار سلامة بسيط: المحرك يرد برقم نسخة صحيح. */
-    fun smokeTest(context: Context): Boolean = runCatching {
-        val v = version(context)
-        v.isNotBlank() && Regex("""\d{4}\.\d{2}\.\d{2}""").containsMatchIn(v)
-    }.getOrDefault(false)
+    /**
+     * اختبار سلامة حقيقي: رقم نسخة صحيح **وكمان** استخراج فعلي على فيديو مرجعي.
+     * --version لوحده مش كفاية لأن محرك نصّه مكسور بيعديه.
+     */
+    fun smokeTest(context: Context): Boolean {
+        val v = runCatching { version(context) }.getOrDefault("")
+        if (v.isBlank() || !Regex("""\d{4}\.\d{2}\.\d{2}""").containsMatchIn(v)) {
+            Diag.add("engine: smoke — رقم النسخة غير صالح ($v)")
+            return false
+        }
+        val probe = runCatching {
+            val req = request(context, "https://www.youtube.com/watch?v=BaW_jenozKc", false)
+            req.addOption("--skip-download")
+            req.addOption("--socket-timeout", "20")
+            YoutubeDL.getInstance().getInfo(req)
+        }
+        val ok = probe.isSuccess && probe.getOrNull()?.title?.isNotBlank() == true
+        Diag.add("engine: smoke استخراج حقيقي = $ok" + (probe.exceptionOrNull()?.message?.let { " (${it.take(80)})" } ?: ""))
+        return ok
+    }
+
+    /** مسار النسخة الاحتياطية (لو موجودة). */
+    fun backupFile(context: Context): File = File(engineFile(context).parentFile, "yt-dlp.backup")
+
+    fun hasBackup(context: Context): Boolean = backupFile(context).let { it.exists() && it.length() > 0 }
+
+    /** رجوع يدوي للمحرك القديم من شاشة التشخيص. */
+    fun restoreFromBackup(context: Context): Boolean {
+        val bin = engineFile(context)
+        val backup = backupFile(context)
+        if (!backup.exists() || backup.length() == 0L) return false
+        return runCatching {
+            if (bin.exists()) bin.delete()
+            backup.copyTo(bin, overwrite = true)
+            Diag.add("engine: رجوع يدوي للمحرك القديم (${backup.length()} بايت)")
+            true
+        }.getOrDefault(false)
+    }
 
     fun updateEngine(context: Context): String {
         synchronized(updateLock) {

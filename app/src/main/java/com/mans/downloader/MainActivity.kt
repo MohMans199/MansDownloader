@@ -54,11 +54,12 @@ class MainActivity : AppCompatActivity() {
 
     /** سحب تلقائي: بيتنفذ بعد اللصق أو المشاركة. */
     private var triggerPreview: (() -> Unit)? = null
+    private var lastAutoPreviewUrl: String = ""
     private val queueListener: () -> Unit = { runOnUiThread { updateQueueUI() } }
     private lateinit var adapter: DownloadsAdapter
 
     private val videoQualityItems = listOf(
-        FormatPicker.Quality(FormatPicker.AUTO, "أفضل جودة متاحة (Best)"),
+        FormatPicker.Quality(FormatPicker.AUTO, "أفضل جودة"),
         FormatPicker.Quality("h2160", "2160p (4K)"),
         FormatPicker.Quality("h1440", "1440p (2K)"),
         FormatPicker.Quality("h1080", "1080p (Full HD)"),
@@ -217,7 +218,14 @@ class MainActivity : AppCompatActivity() {
             previewStreamUrl = null
         }
 
-        triggerPreview = { if (btnPreview.isEnabled) btnPreview.performClick() }
+        triggerPreview = {
+            val now = extractUrl(urlInput.text.toString())
+            // منع التكرار: مش بنعيد المعاينة لنفس اللينك، ومش بنعملها وفيه تحميل شغال
+            if (now.startsWith("http") && now != lastAutoPreviewUrl && DownloadStore.activeCount() == 0 && btnPreview.isEnabled) {
+                lastAutoPreviewUrl = now
+                btnPreview.performClick()
+            }
+        }
 
         // معاينة الفيديو (الصورة + العنوان + المدة + رابط التشغيل)
         btnPreview.setOnClickListener {
@@ -240,13 +248,18 @@ class MainActivity : AppCompatActivity() {
                     val result = withContext(Dispatchers.IO) {
                         val finalUrl = UrlResolver.resolve(cleanUrl)
                         Diag.add("preview: $finalUrl")
-                        var attempt = runCatching { Engine.info(this@MainActivity, finalUrl) }
+                        // بنجرب الأول من غير كوكيز (الكوكيز المنتهية بتكسر روابط شغالة)، وبعدين بالكوكيز
+                        var attempt = runCatching { Engine.info(this@MainActivity, finalUrl, useCookies = false) }
+                        if (attempt.isFailure && AppSettings.cookiesText.isNotBlank()) {
+                            Diag.add("preview: فشل من غير كوكيز — بجرب بالكوكيز")
+                            attempt = runCatching { Engine.info(this@MainActivity, finalUrl, useCookies = true) }
+                        }
                         if (attempt.isFailure) {
                             // فيسبوك: لينكات share/story بترجع "No video formats found"؛ بنجرب صيغة watch/reel
                             var lastErr = attempt.exceptionOrNull()
                             for (alt in FbFix.alternates(finalUrl, lastErr?.message ?: "")) {
                                 Diag.add("preview: بجرب لينك بديل $alt")
-                                val r = runCatching { Engine.info(this@MainActivity, alt) }
+                                val r = runCatching { Engine.info(this@MainActivity, alt, useCookies = false) }
                                 if (r.isSuccess) { attempt = r; lastErr = null; break }
                                 lastErr = r.exceptionOrNull()
                             }
