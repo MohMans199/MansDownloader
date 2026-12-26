@@ -525,7 +525,11 @@ class DownloadService : Service() {
             low.contains("sign in to confirm") || low.contains("not a bot") ->
                 "يوتيوب طلب تأكيد إنك مش بوت. جرّب شبكة تانية (واي فاي بدل بيانات أو العكس)، أو زوّد كوكيز يوتيوب من الإعدادات، أو استنى شوية وجرّب تاني."
             low.contains("unsupported url") -> "الموقع ده مش مدعوم في المحرك."
-            low.contains("403") -> "السيرفر رفض التحميل (403). جرّب رابط تاني."
+            low.contains("429") || low.contains("too many requests") ->
+                "الموقع بيحد من عدد الطلبات (429). استنى دقيقة وجرّب تاني."
+            low.contains("403") -> "السيرفر رفض التحميل (403). جرّب رابط تاني أو حدّث المحرك من الإعدادات."
+            low.contains("timed out") || low.contains("timeout") ->
+                "الاتصال أخد وقت طويل ومكملش. جرّب شبكة أسرع أو جرّب تاني."
             low.contains("404") -> "الفيديو مش موجود أو اتحذف."
             low.contains("private") || low.contains("login") || low.contains("sign in required") || low.contains("cookies") ->
                 "الفيديو خاص أو الموقع طالب تسجيل دخول."

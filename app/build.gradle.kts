@@ -11,8 +11,8 @@ android {
         applicationId = "com.mans.downloader"
         minSdk = 24
         targetSdk = 34
-        versionCode = 19
-        versionName = "1.3.2"
+        versionCode = 20
+        versionName = "1.3.3"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
@@ -88,6 +88,6 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.4.1")
 
     // محرك التحميل + FFmpeg من MavenCentral (أسرع وأكثر استقراراً على GitHub Actions)
-    implementation("io.github.junkfood02.youtubedl-android:library:0.17.2")
-    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.17.2")
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
 }

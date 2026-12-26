@@ -247,21 +247,41 @@ class MainActivity : AppCompatActivity() {
                 try {
                     val result = withContext(Dispatchers.IO) {
                         val finalUrl = UrlResolver.resolve(cleanUrl)
-                        Diag.add("preview: $finalUrl")
-                        // بنجرب الأول من غير كوكيز (الكوكيز المنتهية بتكسر روابط شغالة)، وبعدين بالكوكيز
-                        var attempt = runCatching { Engine.info(this@MainActivity, finalUrl, useCookies = false) }
-                        if (attempt.isFailure && AppSettings.cookiesText.isNotBlank()) {
-                            Diag.add("preview: فشل من غير كوكيز — بجرب بالكوكيز")
-                            attempt = runCatching { Engine.info(this@MainActivity, finalUrl, useCookies = true) }
+                        Diag.add("preview: $finalUrl | yt-dlp=${Engine.version(this@MainActivity)}")
+                        // الافتراضي دائمًا بدون جلسة دخول. لا نجرّب الكوكيز إلا لو رسالة المحرك
+                        // نفسها تشير إلى مصادقة مطلوبة؛ الكوكيز القديمة لا ينبغي أن تكسر رابطًا عامًا.
+                        var attempt = runCatching {
+                            Engine.info(this@MainActivity, finalUrl, useCookies = false)
+                        }
+                        var lastErr = attempt.exceptionOrNull()
+                        if (attempt.isFailure && !AppSettings.cookiesText.isNullOrBlank() &&
+                            shouldRetryWithCookies(lastErr?.message.orEmpty())
+                        ) {
+                            Diag.add("preview: المنصة طلبت مصادقة — محاولة واحدة بالكوكيز المحفوظة")
+                            attempt = runCatching {
+                                Engine.info(this@MainActivity, finalUrl, useCookies = true)
+                            }
+                            lastErr = attempt.exceptionOrNull()
                         }
                         if (attempt.isFailure) {
-                            // فيسبوك: لينكات share/story بترجع "No video formats found"؛ بنجرب صيغة watch/reel
-                            var lastErr = attempt.exceptionOrNull()
-                            for (alt in FbFix.alternates(finalUrl, lastErr?.message ?: "")) {
+                            // بدائل فيسبوك تُجرّب أولًا كروابط عامة بلا كوكيز، ثم كوكيز فقط
+                            // عند ظهور خطأ مصادقة صريح.
+                            for (alt in FbFix.alternates(finalUrl, lastErr?.message.orEmpty())) {
                                 Diag.add("preview: بجرب لينك بديل $alt")
-                                val r = runCatching { Engine.info(this@MainActivity, alt, useCookies = false) }
-                                if (r.isSuccess) { attempt = r; lastErr = null; break }
-                                lastErr = r.exceptionOrNull()
+                                attempt = runCatching {
+                                    Engine.info(this@MainActivity, alt, useCookies = false)
+                                }
+                                lastErr = attempt.exceptionOrNull()
+                                if (attempt.isFailure && !AppSettings.cookiesText.isNullOrBlank() &&
+                                    shouldRetryWithCookies(lastErr?.message.orEmpty())
+                                ) {
+                                    Diag.add("preview: البديل طلب مصادقة — محاولة بالكوكيز")
+                                    attempt = runCatching {
+                                        Engine.info(this@MainActivity, alt, useCookies = true)
+                                    }
+                                    lastErr = attempt.exceptionOrNull()
+                                }
+                                if (attempt.isSuccess) break
                             }
                         }
                         val info = attempt.getOrElse { throw it }
@@ -283,9 +303,10 @@ class MainActivity : AppCompatActivity() {
                         btnPlayPreview.visibility = View.VISIBLE
                     }
                 } catch (e: Exception) {
-                    val raw = e.message ?: ""
-                    val hint = FbFix.arabicHint(raw)
-                        ?: "مش قادر أجيب الفيديو ده. اتأكد من اللينك أو جرّب تفتحه في المتصفح وتاخد اللينك المباشر."
+                    Diag.add("preview: فشل نهائي على ${cleanUrl.take(180)}")
+                    Diag.addError(e)
+                    val raw = e.message ?: e.toString()
+                    val hint = FbFix.arabicHint(raw, cleanUrl) ?: generalExtractionHint(raw)
                     previewTitle.text = "تعذر جلب المعاينة"
                     previewMeta.text = hint
                     previewMeta.setOnClickListener(null)
@@ -402,6 +423,41 @@ class MainActivity : AppCompatActivity() {
                 }
                 .setNegativeButton("إلغاء", null)
                 .show()
+        }
+    }
+
+    /** لا نطلب كوكيز لمجرد فشل الاستخراج؛ فقط عند وجود علامة مصادقة واضحة. */
+    private fun shouldRetryWithCookies(error: String): Boolean {
+        if (error.isBlank()) return false
+        if (FbFix.requiresCookies(error)) return true
+        val low = error.lowercase()
+        return low.contains("login_required") ||
+            low.contains("please log in") ||
+            low.contains("please sign in") ||
+            low.contains("you must log in") ||
+            low.contains("authentication required") ||
+            low.contains("not logged in") ||
+            low.contains("cookies are required")
+    }
+
+    private fun generalExtractionHint(error: String): String {
+        val low = error.lowercase()
+        return when {
+            low.contains("http error 403") || low.contains("forbidden") ->
+                "المنصة رفضت طلب التحميل (403). ده مش معناه تلقائيًا إن الفيديو محتاج تسجيل دخول؛ حدّث المحرك وجرّب بعد شوية."
+            low.contains("http error 429") || low.contains("too many requests") ->
+                "المنصة حظرت الطلبات مؤقتًا بسبب كثرتها. استنى شوية وجرّب تاني."
+            low.contains("unsupported url") ->
+                "المحرك مش متعرف على صيغة الرابط دي حاليًا. افتح الفيديو من التطبيق الأصلي وانسخ رابط المشاركة الكامل."
+            low.contains("timed out") || low.contains("timeout") || low.contains("unable to download webpage") ->
+                "الاتصال بالمنصة اتأخر أو فشل. اتأكد من الإنترنت وجرّب تاني."
+            low.contains("login") || low.contains("sign in") || low.contains("registered users") ->
+                "المنصة بتطلب تسجيل دخول لهذا المحتوى تحديدًا. الروابط العامة لا تحتاج كوكيز."
+            else -> {
+                val detail = error.lineSequence().firstOrNull { it.isNotBlank() }?.take(150).orEmpty()
+                if (detail.isBlank()) "تعذر استخراج بيانات الفيديو. افتح التشخيص لمعرفة سبب الفشل بالتحديد."
+                else "تعذر استخراج بيانات الفيديو من المنصة. التفاصيل: $detail"
+            }
         }
     }
 

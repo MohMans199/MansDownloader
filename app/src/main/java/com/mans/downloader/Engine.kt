@@ -6,8 +6,8 @@ import com.yausername.youtubedl_android.YoutubeDL
 
 /** يجهّز محرك yt-dlp + FFmpeg مرة واحدة. لازم يتنادى من ثريد مش main. */
 object Engine {
-    /** إصدار yt-dlp المضمّن جوه الـAPK (نفس الملف res/raw/ytdlp). */
-    const val BUNDLED_YTDLP = "2026.12.06"
+    /** إصدار yt-dlp المضمّن داخل youtubedl-android 0.18.1 مع QuickJS. */
+    const val BUNDLED_YTDLP = "2025.11.12"
 
     @Volatile private var ready = false
     @Volatile var ffmpegReady = false
@@ -49,12 +49,17 @@ object Engine {
         }
         req.addOption("--geo-bypass")
         req.addOption("--user-agent", UA)
+        // إعدادات اتصال موحدة للمعاينة والتنزيل؛ تمنع فشلًا عابرًا من طلب واحد.
+        req.addOption("--socket-timeout", "20")
+        req.addOption("--retries", "4")
+        req.addOption("--fragment-retries", "4")
+        req.addOption("--extractor-retries", "2")
         return req
     }
 
     fun isReady(): Boolean = ready
 
-    /** ملف المحرك المخزّن: <noBackupFilesDir>/youtubedl-android/yt-dlp/yt-dlp (أو الشكل القديم بملف واحد). */
+    /** ملف المحرك المخزّن داخل مساحة التطبيق. */
     private fun engineFile(context: Context): java.io.File {
         val root = java.io.File(context.noBackupFilesDir, "youtubedl-android")
         val nested = java.io.File(java.io.File(root, "yt-dlp"), "yt-dlp")
@@ -73,9 +78,9 @@ object Engine {
     } catch (t: Throwable) { null }
 
     /**
-     * يرجّع المحرك المضمّن في الـAPK لو المخزّن أقدم منه أو تالف.
-     * لو المستخدم عمل تحديث يدوي لنسخة أحدث، بيسيبه في حاله.
-     * لازم يتنادى قبل YoutubeDL.init (اللي بينسخ الـraw لو الملف مش موجود).
+     * يحدّث المحرك المخزّن عند ترقية التطبيق إذا كان أقدم من نسخة المكتبة.
+     * 0.18.1 تضم QuickJS؛ لذلك يجب ألا نظل على yt-dlp القديم الموروث من 0.17.2.
+     * النسخ الأحدث التي حدّثها المستخدم لا يتم استبدالها.
      */
     /** مقارنة إصدارات رقمية (2026.9.1 < 2026.12.6) بدل مقارنة نصية. */
     fun compareVersions(a: String, b: String): Int {
@@ -238,7 +243,8 @@ object Engine {
         try {
             refreshBundled(context)
             YoutubeDL.getInstance().init(context.applicationContext)
-            Diag.add("engine: init ok، الإصدار " + version(context))
+            Diag.add("engine: init ok، الإصدار " + version(context) +
+                " | مكتبة youtubedl-android=0.18.1 | QuickJS متاح من المكتبة")
             try {
                 val cls = Class.forName("com.yausername.ffmpeg.FFmpeg")
                 val inst = try {

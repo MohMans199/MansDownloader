@@ -12,25 +12,24 @@ object UrlResolver {
     private const val USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
+    // نطاقات اختصار/مشاركة فقط. لا نرسل روابط Instagram/X العادية إلى GET
+    // يدويًا؛ yt-dlp يتعامل معها مباشرة، وطلب صفحة HTML قد يرجع صفحة دخول/حظر.
     private val shortHosts = listOf(
-        "fb.watch", "fb.me", "facebook.com", "m.facebook.com", "web.facebook.com",
-        "instagram.com", "instagr.am",
-        "t.co", "twitter.com", "x.com",
+        "fb.watch", "fb.me", "instagr.am", "t.co",
         "vm.tiktok.com", "vt.tiktok.com",
-        "bit.ly", "tinyurl.com", "goo.gl", "is.gd", "cutt.ly", "shorturl.at"
+        "youtu.be", "bit.ly", "tinyurl.com", "goo.gl", "is.gd", "cutt.ly", "shorturl.at"
     )
 
     fun hostOf(url: String): String? = runCatching { URL(url).host?.lowercase() }.getOrNull()
 
     fun needsResolve(url: String): Boolean {
         val host = hostOf(url) ?: return false
-        val known = shortHosts.any { host == it || host.endsWith(".$it") }
-        if (!known) return false
-        // فيسبوك: أي لينك share/ أو fb.watch محتاج تحويل؛ لينك reel/watch المباشر مش محتاج
-        if (host.startsWith("fb.") || host.contains("facebook")) {
-            return url.contains("/share/") || url.contains("share.php") || url.contains("fb.watch")
+        // روابط فيسبوك الطويلة لا تحتاج تحويلًا إلا صيغ المشاركة المختصرة.
+        if (host == "facebook.com" || host.endsWith(".facebook.com")) {
+            return url.contains("/share/") || url.contains("share.php")
         }
-        return true
+        // الروابط القصيرة فقط. لا نلمس instagram.com / x.com / twitter.com العادية.
+        return shortHosts.any { host == it || host.endsWith(".$it") }
     }
 
     /** نتأكد إن اللينك http/https ومش عنوان محلي أو شبكة داخلية قبل ما نعمل GET عليه. */

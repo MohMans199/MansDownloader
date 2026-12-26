@@ -54,8 +54,7 @@ object FbFix {
             Regex("""content=["']([^"']+)["']\s+property=["']og:url["']""", RegexOption.IGNORE_CASE),
             Regex("""rel=["']canonical["']\s+href=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
             Regex("""href=["']([^"']+)["']\s+rel=["']canonical["']""", RegexOption.IGNORE_CASE),
-            Regex(""""video_id"\s*:\s*"(\d{6,})""""),
-            Regex(""""story_fbid"\s*:\s*"(\d{6,})"""")
+            Regex(""""video_id"\s*:\s*"(\d{6,})"""")
         )
         for (p in patterns) {
             val m = p.find(html)?.groupValues?.getOrNull(1) ?: continue
@@ -93,9 +92,7 @@ object FbFix {
             low.contains("you must log in") || low.contains("login_required") ||
             low.contains("log in to continue") || low.contains("this content isn't available right now") ||
             low.contains("private video") || low.contains("this video is private") ||
-            low.contains("cookies are required") || low.contains("please sign in") ||
-            (low.contains("no video formats found") && low.contains("facebook")) ||
-            (low.contains("cannot parse data") && low.contains("facebook"))
+            low.contains("cookies are required") || low.contains("please sign in")
     }
 
     /** رسالة عربية مفهومة بدل خطأ المحرك الإنجليزي. */
@@ -107,7 +104,7 @@ object FbFix {
             low.contains("cannot parse data") ->
                 "فيسبوك رجّع صفحة مش قابلة للقراءة. جرّب تحديث المحرك أو افتح الفيديو في المتصفح وانسخ رابط watch?v= مباشرة."
             low.contains("this content isn't available right now") || low.contains("private") ->
-                "الفيديو خاص أو جوه جروب/أكونت مقفول. لازم تضيف «كوكيز فيسبوك» من الإعدادات عشان يقدر يحمّله."
+                "فيسبوك بيقول إن المحتوى غير متاح للحساب الحالي؛ ممكن يكون خاص أو داخل جروب. لو الفيديو عام فده مش دليل لوحده إنك محتاج تسجيل دخول."
             requiresCookies(errorText) ->
                 "فيسبوك طالب تسجيل دخول للفيديو ده. زوّد «كوكيز فيسبوك» من الإعدادات (فيه شرح خطوة بخطوة) وجرّب تاني."
             low.contains("unsupported url") || low.contains("_fb_noscript") ->
