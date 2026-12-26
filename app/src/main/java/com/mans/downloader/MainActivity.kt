@@ -51,6 +51,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var formatSpinner: Spinner
 
     private val tasks: MutableList<DownloadTask> get() = DownloadStore.tasks
+
+    /** سحب تلقائي: بيتنفذ بعد اللصق أو المشاركة. */
+    private var triggerPreview: (() -> Unit)? = null
     private val queueListener: () -> Unit = { runOnUiThread { updateQueueUI() } }
     private lateinit var adapter: DownloadsAdapter
 
@@ -201,7 +204,11 @@ class MainActivity : AppCompatActivity() {
         btnPaste.setOnClickListener {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val clip = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
-            if (!clip.isNullOrBlank()) urlInput.setText(extractUrl(clip))
+            if (!clip.isNullOrBlank()) {
+                urlInput.setText(extractUrl(clip))
+                // سحب تلقائي فورًا بعد اللصق بدل ما يضغط «معاينة» كل مرة
+                urlInput.postDelayed({ triggerPreview?.invoke() }, 150)
+            }
         }
 
         btnClear.setOnClickListener {
@@ -209,6 +216,8 @@ class MainActivity : AppCompatActivity() {
             previewCard.visibility = View.GONE
             previewStreamUrl = null
         }
+
+        triggerPreview = { if (btnPreview.isEnabled) btnPreview.performClick() }
 
         // معاينة الفيديو (الصورة + العنوان + المدة + رابط التشغيل)
         btnPreview.setOnClickListener {
@@ -244,7 +253,7 @@ class MainActivity : AppCompatActivity() {
                         }
                         val info = attempt.getOrElse { throw it }
                         val bmp = info.thumbnail?.let { loadBitmapFromUrl(it) }
-                        Triple(info, bmp, info.url)
+                        Triple(info, bmp, pickBestPlayableStream(info))
                     }
                     val info = result.first
                     val bmp = result.second
@@ -515,6 +524,7 @@ class MainActivity : AppCompatActivity() {
             if (!sharedText.isNullOrBlank()) {
                 urlInput.setText(extractUrl(sharedText))
                 showTab(home = true)
+                urlInput.postDelayed({ triggerPreview?.invoke() }, 300)
             }
         }
     }
@@ -533,12 +543,44 @@ class MainActivity : AppCompatActivity() {
         null
     }
 
+    /** أفضل ستريم قابل للتشغيل: ملف فيه صوت وفيديو مع بعض، وإلا أعلى جودة فيديو. */
+    private fun pickBestPlayableStream(info: com.yausername.youtubedl_android.mapper.VideoInfo): String? {
+        val formats = info.formats ?: return info.url
+        val muxed = formats.filter {
+            (it.vcodec ?: "none") != "none" && (it.acodec ?: "none") != "none" && !it.url.isNullOrBlank()
+        }.maxByOrNull { it.height }
+        if (muxed?.url != null) return muxed.url
+        val videoOnly = formats.filter { (it.vcodec ?: "none") != "none" && !it.url.isNullOrBlank() }
+            .maxByOrNull { it.height }
+        return videoOnly?.url ?: info.url
+    }
+
+    /** هيدرز حقيقية للمشغل: بعض المواقع بترفض التشغيل من غير UA و Referer و كوكيز. */
+    private fun playHeadersFor(url: String): Map<String, String> {
+        val h = mutableMapOf("User-Agent" to Engine.UA)
+        runCatching {
+            val u = java.net.URL(url)
+            h["Referer"] = "${u.protocol}://${u.host}/"
+            val host = u.host ?: "facebook.com"
+            val raw = AppSettings.cookiesText.trim()
+            if (raw.isNotEmpty()) Cookies.headerForHost(raw, host)?.let { h["Cookie"] = it }
+        }
+        return h
+    }
+
     private fun showVideoPlayerDialog(uri: Uri, title: String) {
         val playerView = androidx.media3.ui.PlayerView(this).apply {
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 640)
             setShowBuffering(androidx.media3.ui.PlayerView.SHOW_BUFFERING_ALWAYS)
         }
-        val player = androidx.media3.exoplayer.ExoPlayer.Builder(this).build()
+        val headers = playHeadersFor(uri.toString())
+        val dataSourceFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+            .setDefaultRequestProperties(headers)
+            .setUserAgent(Engine.UA)
+        val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSourceFactory)
+        val player = androidx.media3.exoplayer.ExoPlayer.Builder(this)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .build()
         playerView.player = player
         player.setMediaItem(androidx.media3.common.MediaItem.fromUri(uri))
         player.prepare()

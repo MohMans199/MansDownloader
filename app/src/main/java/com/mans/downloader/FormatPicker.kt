@@ -92,7 +92,8 @@ class FormatPicker(formats: List<VideoFormat>, private val ffmpegReady: Boolean)
             else Choice(f.formatId ?: "bestaudio/best", cleanExt, true, "صوت " + f.abr + "k")
         }
         if (qualityKey == AUTO) {
-            val sel = if (cleanExt == "mp4" && ffmpegReady) "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b"
+            val sel = if (cleanExt == "mp4" && ffmpegReady)
+                "bv*[ext=mp4][vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b"
             else if (ffmpegReady) "bv*+ba/b" else "b"
             return Choice(sel, cleanExt, false, "أفضل جودة")
         }

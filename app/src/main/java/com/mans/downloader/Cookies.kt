@@ -71,4 +71,18 @@ object Cookies {
     }
 
     fun looksValid(raw: String): Boolean = normalize(raw) != null
+
+    /** هيدر Cookie جاهز للمشغل: "name=value; name2=value2" من أي شكل كوكيز محفوظ. */
+    fun headerForHost(raw: String, host: String): String? {
+        val norm = normalize(raw, host) ?: return null
+        val base = baseDomain(host)
+        val pairs = norm.lineSequence()
+            .filter { it.isNotBlank() && !it.startsWith("#") }
+            .map { it.split('\t') }
+            .filter { it.size >= 7 }
+            .filter { it[0].removePrefix(".").endsWith(base, ignoreCase = true) }
+            .map { it[5] + "=" + it[6] }
+            .toList()
+        return if (pairs.isEmpty()) null else pairs.joinToString("; ")
+    }
 }

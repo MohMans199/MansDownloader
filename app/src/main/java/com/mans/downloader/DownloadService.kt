@@ -343,8 +343,8 @@ class DownloadService : Service() {
                     task.state = TaskState.COMPLETED
                     task.error = null
                     task.status = if (task.playlist && saved > 1)
-                        "تم تحميل $saved ملف ✓ (Downloads/${AppSettings.saveFolder})"
-                    else "تم التحميل ✓ (Downloads/${AppSettings.saveFolder})"
+                        "تم تحميل $saved ملف ✓ (المعرض: ${if (task.isAudio) "Music" else "Movies"}/${MediaSaver.sanitizeFolder(AppSettings.saveFolder)})"
+                    else "تم التحميل ✓ (المعرض: ${if (task.isAudio) "Music" else "Movies"}/${MediaSaver.sanitizeFolder(AppSettings.saveFolder)})"
                     dir.deleteRecursively()
                 }
             } else {
