@@ -94,6 +94,11 @@ object Engine {
             val installed = cachedVersion(bin)
             // نسيب المحرك لو سليم ونسخته >= المضمّنة (مقارنة رقمية)
             if (installed != null && compareVersions(installed, BUNDLED_YTDLP) >= 0) return
+            // لو مقدرناش نقرا النسخة، منمسحش المحرك — ممكن يكون محدّث ومسحه بيرجّع نسخة قديمة
+            if (installed == null) {
+                Diag.add("engine: نسخة المحرك غير مقروءة — سايبها زي ما هي")
+                return
+            }
             val gone = bin.delete()
             Diag.add("engine: رجّعت المحرك المضمّن $BUNDLED_YTDLP (كان ${installed ?: "تالف"}) delete=$gone")
         } catch (t: Throwable) { Diag.addError(t) }

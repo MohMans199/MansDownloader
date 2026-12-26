@@ -13,7 +13,7 @@ class FormatPicker(formats: List<VideoFormat>, private val ffmpegReady: Boolean)
 
     private val videos = formats.filter { (it.vcodec ?: "none") != "none" && !it.formatId.isNullOrBlank() }
         .filter { (it.acodec ?: "none") != "none" || ffmpegReady }
-        .sortedWith(compareBy({ it.height }, { it.fileSize }))
+        .sortedWith(compareByDescending<VideoFormat> { it.height }.thenByDescending { it.fileSize })
 
     private val audios = formats.filter { (it.vcodec ?: "none") == "none" && it.abr > 0 && !it.formatId.isNullOrBlank() }
         .sortedBy { it.abr }

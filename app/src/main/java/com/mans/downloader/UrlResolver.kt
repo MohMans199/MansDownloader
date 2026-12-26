@@ -71,6 +71,11 @@ object UrlResolver {
                     val next = if (location.startsWith("http")) location else URL(URL(current), location).toString()
                     // فيسبوك بيحوّل روابط /share/ لصفحة تسجيل دخول للزوار؛ ساعتها نرجّع اللينك الأصلي للمحرك
                     if (next.contains("/login/") && hostOf(current)?.contains("facebook") == true) {
+                        FbFix.videoId(next)?.let { id ->
+                            val canon = "https://www.facebook.com/watch/?v=$id"
+                            Diag.add("resolve: رقم الفيديو $id من صفحة اللوجن — هستخدم $canon")
+                            return canon
+                        }
                         Diag.add("resolve: فيسبوك طلب تسجيل دخول — هرجع اللينك الأصلي للمحرك")
                         return url
                     }

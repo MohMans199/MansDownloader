@@ -55,6 +55,9 @@ object DownloadStore {
 
     /** بينقل الحقول المتغيرة للكائن المحفوظ مع الحفاظ على نفس المرجع (الواجهة بتقرأ القايمة الحية). */
     private fun DownloadTask.copyMutableFieldsFrom(src: DownloadTask) {
+        // مهم: url و triedWithCookies لازم يتنسخوا، وإلا إعادة المحاولة على لينك بديل بتضيع وبتلف في حلقة
+        url = src.url
+        triedWithCookies = src.triedWithCookies
         title = src.title
         progress = src.progress
         status = src.status
