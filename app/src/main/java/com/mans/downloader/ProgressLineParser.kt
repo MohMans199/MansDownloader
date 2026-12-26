@@ -82,4 +82,15 @@ object ProgressLineParser {
         else ((task.progress / 100.0) * task.totalBytes).roundToLong()
         return formatBytes(dl) + " من " + formatBytes(task.totalBytes)
     }
+
+    @Volatile var rescueProgress: Int = 0
+        private set
+    @Volatile var rescueBytesText: String = ""
+        private set
+
+    /** تقدّم تقريبي لمحاولة الإنقاذ (نسبة + حجم). */
+    fun updateRescueProgress(done: Long, total: Long) {
+        rescueProgress = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else 0
+        rescueBytesText = Util.humanSize(done) + " / " + Util.humanSize(total)
+    }
 }

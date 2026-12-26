@@ -307,6 +307,11 @@ class MainActivity : AppCompatActivity() {
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { Engine.ensure(application) }
+                // تحديث المحرك التلقائي (٢٤ ساعة) — بيعتذر لو فيه تحميل شغال
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { runCatching { Engine.autoUpdateIfDue(applicationContext) }.getOrDefault("skip") }
+                    if (r == "ok" || r == "rolled-back") Diag.add("engine: نتيجة التحديث التلقائي = $r")
+                }
                 isEngineReady = true
                 btnStartDownload.isEnabled = true
                 engineStatusText.text = "● المحرك جاهز (${Engine.version(application)})"

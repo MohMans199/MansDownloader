@@ -114,6 +114,65 @@ object Engine {
     fun taskStarted() { synchronized(updateLock) { runningTasks++ } }
     fun taskFinished() { synchronized(updateLock) { if (runningTasks > 0) runningTasks-- } }
 
+    /** تحديث تلقائي كل ٢٤ ساعة: ممنوع أثناء تحميل، وبنعمل نسخة احتياطية ونرجّعها لو الاختبار فشل. */
+    fun autoUpdateIfDue(context: Context): String {
+        synchronized(updateLock) {
+            if (updating) return "busy"
+            if (runningTasks > 0) {
+                Diag.add("engine: تحديث تلقائي مؤجل — فيه تحميل شغال")
+                return "busy-download"
+            }
+            val last = AppSettings.lastEngineUpdateAt
+            if (System.currentTimeMillis() - last < 24L * 60 * 60 * 1000) return "not-due"
+            updating = true
+        }
+        var backup: File? = null
+        val bin = engineFile(context)
+        try {
+            if (!bin.exists() || bin.length() == 0L) {
+                Diag.add("engine: مفيش محرك حالي صالح — التحديث التلقائي اتلغى")
+                return "no-engine"
+            }
+            backup = File(bin.parentFile, "yt-dlp.backup")
+            runCatching { if (backup.exists()) backup.delete() }
+            bin.copyTo(backup, overwrite = true)
+            if (!backup.exists() || backup.length() == 0L) {
+                Diag.add("engine: فشل عمل نسخة احتياطية — التحديث اتلغى")
+                return "no-backup"
+            }
+            val before = version(context)
+            val st = YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext)
+            val after = version(context)
+            if (!smokeTest(context)) {
+                restoreEngine(bin, backup)
+                Diag.add("engine: التحديث فشل اختبار السلامة — رجعنا للنسخة $before")
+                return "rolled-back"
+            }
+            AppSettings.lastEngineUpdateAt = System.currentTimeMillis()
+            Diag.add("engine: تحديث تلقائي نجح $before -> $after ($st)")
+            return "ok"
+        } catch (t: Throwable) {
+            backup?.let { restoreEngine(bin, it) }
+            Diag.add("engine: التحديث التلقائي فشل — ${t.javaClass.simpleName}: ${t.message}")
+            return "failed"
+        } finally {
+            synchronized(updateLock) { updating = false }
+        }
+    }
+
+    private fun restoreEngine(bin: File, backup: File) {
+        runCatching {
+            if (bin.exists()) bin.delete()
+            backup.copyTo(bin, overwrite = true)
+        }
+    }
+
+    /** اختبار سلامة بسيط: المحرك يرد برقم نسخة صحيح. */
+    fun smokeTest(context: Context): Boolean = runCatching {
+        val v = version(context)
+        v.isNotBlank() && Regex("""\d{4}\.\d{2}\.\d{2}""").containsMatchIn(v)
+    }.getOrDefault(false)
+
     fun updateEngine(context: Context): String {
         synchronized(updateLock) {
             if (updating) return "في تحديث شغال بالفعل، استنى شوية"

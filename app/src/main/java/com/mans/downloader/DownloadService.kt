@@ -59,6 +59,8 @@ class DownloadService : Service() {
     @Volatile private var foregroundReady = false
     /** عدد مرات إعادة المحاولة بلينك فيسبوك بديل لكل مهمة. */
     private val fbRetries = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    /** المهام اللي جربنا فيها إنقاذ فيسبوك المباشر (مرة واحدة لكل مهمة). */
+    private val rescueTried = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val resumePending = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     private fun activeSnapshot(): List<String> = synchronized(active) { active.toList() }
@@ -372,6 +374,35 @@ class DownloadService : Service() {
                     fbRetryUrl = task.url
                     Diag.add("cookies: إعادة محاولة بالكوكيز")
                     return
+                }
+                // محاولة الإنقاذ الأخيرة لفيسبوك: فيديو عادي بس (مش صوت ولا قائمة تشغيل)
+                if (FbFix.isFacebook(task.url) && !task.isAudio && !task.playlist && rescueTried.add(task.id)) {
+                    task.status = "بجرب محاولة إنقاذ — ممكن الجودة تكون أقل..."
+                    DownloadStore.update(task)
+                    TaskBus.notifyChanged()
+                    val rescuedFile = FbRescue.tryRescue(this, task.url, File(dir, "rescue.mp4"))
+                    if (rescuedFile != null) {
+                        val withAudio = FbRescue.hasAudio(rescuedFile)
+                        val uri = MediaSaver.save(this, rescuedFile, false, task.title)
+                        if (uri != null) {
+                            task.savedPath = uri.toString()
+                            task.progress = 100
+                            task.state = TaskState.COMPLETED
+                            task.error = null
+                            task.status = if (withAudio)
+                                "تم التحميل ✓ (محاولة إنقاذ — الجودة ممكن تكون أقل)"
+                            else
+                                "اتحفظ فيديو بدون صوت (محاولة إنقاذ) — الملف في المعرض: Movies/${MediaSaver.sanitizeFolder(AppSettings.saveFolder)}"
+                            Diag.add("rescue: نجحت (صوت=$withAudio)")
+                            DownloadStore.update(task)
+                            TaskBus.notifyChanged()
+                            updateNotification(task)
+                            notifyDone(task)
+                            return
+                        }
+                        Diag.add("rescue: الملف اتنزّل بس الحفظ في المعرض فشل")
+                    }
+                    Diag.add("rescue: فشلت — هرجع لرسالة الخطأ العادية")
                 }
                 val used = fbRetries[task.id] ?: 0
                 val alt = if (used < 2) FbFix.alternates(task.url, msg).getOrNull(used) else null

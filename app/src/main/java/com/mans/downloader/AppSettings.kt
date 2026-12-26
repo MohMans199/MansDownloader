@@ -18,6 +18,7 @@ object AppSettings {
     private const val KEY_WIFI_ONLY = "wifi_only"
     private const val KEY_EMBED_THUMB = "embed_thumb"
     private const val KEY_LAST_UPDATE = "last_update_status"
+    private const val KEY_ENGINE_UPDATED_AT = "engine_updated_at"
 
     private lateinit var prefs: SharedPreferences
 
@@ -26,6 +27,11 @@ object AppSettings {
             prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         }
     }
+
+    /** آخر مرة اتحدّث فيها محرك yt-dlp تلقائيًا (مللي ثانية). */
+    var lastEngineUpdateAt: Long
+        get() = prefs.getLong(KEY_ENGINE_UPDATED_AT, 0L)
+        set(v) = prefs.edit().putLong(KEY_ENGINE_UPDATED_AT, v).apply()
 
     /** عدد التحميلات المتزامنة (١ إلى ٤). */
     var maxParallel: Int
