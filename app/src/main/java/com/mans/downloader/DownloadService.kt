@@ -61,6 +61,7 @@ class DownloadService : Service() {
     private val fbRetries = java.util.concurrent.ConcurrentHashMap<String, Int>()
     /** المهام اللي جربنا فيها إنقاذ فيسبوك المباشر (مرة واحدة لكل مهمة). */
     private val rescueTried = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val engineResetTried = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val resumePending = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     private fun activeSnapshot(): List<String> = synchronized(active) { active.toList() }
@@ -403,6 +404,17 @@ class DownloadService : Service() {
                         Diag.add("rescue: الملف اتنزّل بس الحفظ في المعرض فشل")
                     }
                     Diag.add("rescue: فشلت — هرجع لرسالة الخطأ العادية")
+                }
+                // إصلاح ذاتي: لو المحرك مش عارف خيار من خيارات المكتبة (زي --js-runtimes)
+                if (msg.contains("no such option") && engineResetTried.add(task.id)) {
+                    Diag.add("engine: خيار غير معروف — بصفّر المحرك وأعيد المحاولة")
+                    Engine.forceReset(this)
+                    runCatching { Engine.ensure(this) }
+                    task.state = TaskState.QUEUED
+                    task.status = "بيحدّث المحرك ويعيد المحاولة..."
+                    DownloadStore.update(task)
+                    fbRetryUrl = task.url
+                    return
                 }
                 val used = fbRetries[task.id] ?: 0
                 val alt = if (used < 2) FbFix.alternates(task.url, msg).getOrNull(used) else null

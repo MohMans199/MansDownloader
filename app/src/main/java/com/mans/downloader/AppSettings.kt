@@ -20,6 +20,7 @@ object AppSettings {
     private const val KEY_LAST_UPDATE = "last_update_status"
     private const val KEY_ENGINE_UPDATED_AT = "engine_updated_at"
     private const val KEY_AUTO_ENGINE_UPDATE = "auto_engine_update"
+    private const val KEY_ENGINE_LIB_TAG = "engine_lib_tag"
 
     private lateinit var prefs: SharedPreferences
 
@@ -28,6 +29,11 @@ object AppSettings {
             prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         }
     }
+
+    /** نسخة مكتبة youtubedl-android اللي المحرك المخزّن متوافق معاها. */
+    var engineLibTag: String
+        get() = prefs.getString(KEY_ENGINE_LIB_TAG, "") ?: ""
+        set(v) = prefs.edit().putString(KEY_ENGINE_LIB_TAG, v).apply()
 
     /** تحديث المحرك التلقائي: مقفول افتراضيًا — الأمان أهم من الأتمتة. */
     var autoUpdateEngine: Boolean

@@ -11,8 +11,8 @@ android {
         applicationId = "com.mans.downloader"
         minSdk = 24
         targetSdk = 34
-        versionCode = 20
-        versionName = "1.3.3"
+        versionCode = 21
+        versionName = "1.3.4"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 

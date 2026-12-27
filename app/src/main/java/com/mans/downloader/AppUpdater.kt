@@ -54,8 +54,66 @@ object AppUpdater {
         return false
     }
 
-    /** يقرأ آخر إصدار منشور على GitHub. أي فشل بيتسجل في Diag مع السبب. */
+    /** يقرأ آخر إصدار: الأول من GitHub API، ولو فشل (حجب/حد استخدام) من صفحة الإصدارات نفسها. */
     fun fetchLatest(): ReleaseInfo? {
+        fetchLatestFromApi()?.let { return it }
+        Diag.add("update: الـAPI مش شغال — بجرب صفحة الإصدارات بدون API")
+        fetchLatestFromPage()?.let { return it }
+        return null
+    }
+
+    private fun deviceAbiName(): String {
+        val abis = Build.SUPPORTED_ABIS.map { it.lowercase() }
+        return when {
+            abis.any { it.contains("arm64") } -> "arm64-v8a"
+            abis.any { it.contains("armeabi") } -> "armeabi-v7a"
+            else -> "universal"
+        }
+    }
+
+    /**
+     * بدون GitHub API: صفحة releases/latest بترجّع redirect فيه اسم التاج،
+     * وبعدها بنبني لينك الملف مباشرة — مش بتتقيد بحدود الـAPI (60 طلب/ساعة).
+     */
+    private fun fetchLatestFromPage(): ReleaseInfo? {
+        val pageUrl = "https://github.com/MohMans199/MansDownloader/releases/latest"
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(pageUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15000
+                readTimeout = 15000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", USER_AGENT)
+            }
+            val code = conn.responseCode
+            val location = conn.getHeaderField("Location") ?: ""
+            Diag.add("update: صفحة الإصدارات HTTP $code — $location")
+            val tag = location.substringAfterLast("/tag/", "").trim()
+            if (tag.isEmpty()) return null
+            val version = tag.removePrefix("v")
+            val abi = deviceAbiName()
+            val asset = "MansDownloader-$version-$abi.apk"
+            val url = "https://github.com/MohMans199/MansDownloader/releases/download/$tag/$asset"
+            Diag.add("update: من الصفحة — إصدار $version، ملف $asset")
+            ReleaseInfo(
+                version = version,
+                versionCode = 0,
+                apkUrl = url,
+                sizeBytes = 0,
+                notes = "",
+                pageUrl = "https://github.com/MohMans199/MansDownloader/releases/tag/$tag",
+                source = "github-page"
+            )
+        } catch (t: Throwable) {
+            Diag.add("update: فشل قراءة صفحة الإصدارات — ${t.javaClass.simpleName}: ${t.message}")
+            null
+        } finally {
+            runCatching { conn?.disconnect() }
+        }
+    }
+
+    /** يقرأ آخر إصدار من GitHub API. أي فشل بيتسجل في Diag مع السبب. */
+    private fun fetchLatestFromApi(): ReleaseInfo? {
         Diag.add("update: GET $API_URL")
         val conn = try {
             URL(API_URL).openConnection() as HttpURLConnection

@@ -237,10 +237,36 @@ object Engine {
         } finally { updating = false }
     }
 
+    /** نسخة المكتبة اللي بنتوقع إن المحرك المخزّن متوافق معاها. */
+    private const val LIB_TAG = "0.18.1"
+
+    /**
+     * مكتبة youtubedl-android بتضيف خيارات للمحرك من عندها (زي --js-runtimes في 0.18.1).
+     * لو المحرك المخزّن من نسخة مكتبة أقدم، كل تحميل بيفشل بـ "no such option".
+     */
+    private fun syncEngineWithLibrary(context: Context) {
+        if (AppSettings.engineLibTag == LIB_TAG) return
+        val f = engineFile(context)
+        val gone = runCatching { if (f.exists()) f.delete() else true }.getOrDefault(false)
+        Diag.add("engine: نسخة المكتبة $LIB_TAG — مسح المحرك القديم=$gone عشان يتحدّث للمضمّن")
+        AppSettings.engineLibTag = LIB_TAG
+        ready = false
+    }
+
+    /** إعادة تصفير المحرك (بيمسح الملف المخزّن) — بيستخدمها الإصلاح الذاتي. */
+    @Synchronized
+    fun forceReset(context: Context) {
+        runCatching { engineFile(context).delete() }
+        ready = false
+        AppSettings.engineLibTag = ""
+        Diag.add("engine: تصفير المحرك — هيتنزّل المضمّن من جديد")
+    }
+
     @Synchronized
     fun ensure(context: Context) {
         if (ready) return
         try {
+            syncEngineWithLibrary(context)
             refreshBundled(context)
             YoutubeDL.getInstance().init(context.applicationContext)
             Diag.add("engine: init ok، الإصدار " + version(context) +
